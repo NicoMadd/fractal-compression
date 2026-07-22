@@ -27,7 +27,7 @@ int main(int argc, const char *argv[]) {
     PGMAImageMetadata metadata = loadImage(params.imagePath);
     cout << "Loaded PGM: " << metadata.width << "x" << metadata.height << '\n';
 
-    string runDir = file_paths::cppProcessRunDir(params.imagePath);
+    string runDir = file_paths::cudaProcessRunDir(params.imagePath);
     file_paths::ensureDirectoryExists(runDir);
     cout << "Process output directory: " << runDir << '\n';
 

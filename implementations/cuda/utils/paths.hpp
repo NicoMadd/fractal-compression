@@ -4,8 +4,8 @@
 
 namespace file_paths {
 
-/** Repo-root {@code processes/cpp/<image-stem>/} when cwd is {@code implementations/cpp}. */
-std::string cppProcessRunDir(const std::string& imagePath);
+/** Repo-root {@code processes/cuda/<image-stem>/} when cwd is {@code implementations/cuda}. */
+std::string cudaProcessRunDir(const std::string& imagePath);
 
 /** {@code <runDir>/codebooks/codebook_r{r}_d{d}.fc} — same layout as Java {@code Codebook.pathForGeometry}. */
 std::string codebookPathForGeometry(const std::string& runDir, int rangeSize, int domainSize);

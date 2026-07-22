@@ -16,12 +16,12 @@ std::string codebookPathForGeometry(const std::string& runDir, int rangeSize, in
       .string();
 }
 
-std::string cppProcessRunDir(const std::string& imagePath) {
+std::string cudaProcessRunDir(const std::string& imagePath) {
   namespace fs = std::filesystem;
   fs::path cwd = fs::current_path();
   fs::path repoRoot = cwd.parent_path().parent_path();
   fs::path stem = fs::path(imagePath).stem();
-  return fs::absolute(repoRoot / "processes" / "cpp" / stem).string();
+  return fs::absolute(repoRoot / "processes" / "cuda" / stem).string();
 }
 
 void ensureDirectoryExists(const std::string& dirPath) {
