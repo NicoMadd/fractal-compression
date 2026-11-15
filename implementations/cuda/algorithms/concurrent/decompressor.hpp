@@ -10,7 +10,7 @@
 
 /** One mapping step for PGMA decode: domain tile, reduce, affine s/o, write range (Java: pipelines.concurrent.Decompressor). */
 class Decompressor {
-  public:
+    public:
     Decompressor(int domainSize, int rangeSize, ReductionStrategy* reductionStrategy);
     ~Decompressor();
 
