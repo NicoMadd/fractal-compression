@@ -58,7 +58,8 @@ void Decompressor::apply(const vector<FractalMapping>* mappings, Matrix<GrayPixe
 
     // run mappings.length times grid. one for each mapping.
     //      the thread uses its index to fetch the mapping.
-    launch_decompression_kernel(d_mappings_, mappings->size(), d_img_, d_next_, w, domainSize_, rangeSize_);
+    launch_decompression_kernel(d_mappings_, static_cast<int>(mappings->size()), d_img_, d_next_, w, h,
+                                domainSize_, rangeSize_);
 
     // load back into host
     cudaMemcpy(host.data(), d_next_, n, cudaMemcpyDeviceToHost);

@@ -8,7 +8,7 @@ __global__ void decompression_kernel(
     int width,
     int domainSize,
     int rangeSize) {
-    // ...
+    
 }
 
 void launch_decompression_kernel(
@@ -17,6 +17,7 @@ void launch_decompression_kernel(
     const uint8_t* d_img,
     uint8_t* d_next,
     int width,
+    int height,
     int domainSize,
     int rangeSize) {
     decompression_kernel<<<num_mappings, dim3(rangeSize, rangeSize)>>>(

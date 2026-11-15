@@ -9,5 +9,6 @@ void launch_decompression_kernel(
     const uint8_t* d_img,
     uint8_t* d_next,
     int width,
+    int height,
     int domainSize,
     int rangeSize);
