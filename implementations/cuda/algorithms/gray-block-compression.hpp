@@ -1,12 +1,16 @@
 #pragma once
 
+#include <cstddef>
+#include <cstdint>
 #include <vector>
+#include <cuda_runtime.h>
+#include <cuda_runtime_api.h>
 #include "../fractal/mapping/fractal-mapping.hpp"
 #include "../image/metadata.hpp"
 #include "../fractal/block/block.hpp"
 #include "../fractal/block/reduction/reduction-strategy.hpp"
 #include "../utils/matrix.hpp"
-#include "concurrent/domain-finder.hpp"
+#include "./concurrent/compressor_cuda.cuh"
 
 using namespace std;
 
@@ -38,9 +42,12 @@ class GrayBlockCompression {
 
     ReductionStrategy* reduction_strategy;
 
-    void build_domains();
-    void build_ranges();
-    void build_reduced_domains();
+    // GPU vars
+    uint8_t* d_pixels = nullptr;
+    FractalMapping* d_mappings = nullptr;
+
+
+    vector<uint8_t> map_pixels_to_linear();
     void finalize_range_match(const FractalMapping& mapping,
                               vector<FractalMapping>* fractal_mappings, int& done, int total_ranges, int step);
     vector<FractalMapping>* build_fractal_mappings();
