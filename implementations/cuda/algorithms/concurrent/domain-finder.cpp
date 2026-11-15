@@ -18,9 +18,7 @@ long long zero_denominator_pair_count() { return g_ls_zero_denominator_pairs.loa
 DomainFinder::DomainFinder(Matrix<Block>& reduced_domain_blocks, GrayBlockCompression& codec)
     : reduced_domain_blocks_(reduced_domain_blocks), codec_(codec) {}
 
-float DomainFinder::calculate_s(Block* range, Matrix<GrayPixel>* reduced_domain_pixels, float mean_r, float mean_d,
-                              float* out_numerator, float* out_denominator,
-                                 bool count_zero_denominator) {
+float DomainFinder::calculate_s(Block* range, Matrix<GrayPixel>* reduced_domain_pixels, float mean_r, float mean_d, float* out_numerator, float* out_denominator, bool count_zero_denominator) {
     const int rbd = codec_.range_size();
     float numerator = 0;
     float denominator = 0;
