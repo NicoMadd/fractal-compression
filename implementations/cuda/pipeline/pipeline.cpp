@@ -17,7 +17,6 @@
 #include "../utils/time.hpp"
 #include "../algorithms/concurrent/decompressor.hpp"
 #include "../fractal/mapping/codebook.hpp"
-#include "../executors/executors.hpp"
 #include "../fractal/mapping/fractal-mapping.hpp"
 #include "../utils/paths.hpp"
 #include "../utils/compression_baselines.hpp"
@@ -106,7 +105,6 @@ void PGMAPipeline::run() {
 
 vector<FractalMapping>* PGMAPipeline::compress() {
   return this->gbc.compress(this->metadata);
-
 }
 
 DecompressResult PGMAPipeline::decompress(vector<FractalMapping>* fractalMappings) {
