@@ -1,0 +1,7 @@
+#pragma once
+
+#include <cstdint>
+#include "../../fractal/mapping/fractal-mapping.hpp"
+
+
+void launch_compression_kernel(const uint8_t* d_pixels, const FractalMapping* d_mappings, int total_mappings, int rbd, int dbd, int image_height, int image_width);
