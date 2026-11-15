@@ -7,6 +7,11 @@ and this project aims to follow [Semantic Versioning](https://semver.org/spec/v2
 
 ## [Unreleased]
 
+### Added
+
+- **CUDA decompression kernel:** **`decompression_kernel`** in **`decompressor_cuda.cu`** — one block per mapping, mean domain reduction, inverse geometric transform, affine **s/o**, write range tile (matches C++ **`Decompressor::apply`**).
+- **CUDA `run.sh`:** compile **`.cu`** with **`nvcc`**, link **`libcudart`**; ignore **`*.o`** in **`implementations/cuda/.gitignore`**.
+
 ### Changed
 
 - **C++ `run.sh`:** unified **`COMMON_FLAGS`** (**`-std=c++17`**, **`-Werror`**, **`-Wall`**, **`-Wextra`**, **`-Wno-deprecated-declarations`**); platform defines — **`-D_LIBCPP_REMOVE_TRANSITIVE_INCLUDES`** (macOS/Clang) or **`-D_GLIBCXX_RELEASE`** (Linux/GCC); **`--release`** selects **`-O3`**, default dev build uses **`-O0 -g`**; output binary **`main`** (was **`main.exe`**); incremental compile and run messages updated accordingly.
