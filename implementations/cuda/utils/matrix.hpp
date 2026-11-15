@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdint>
 #include <functional>
 #include <utility>
 #include <vector>
@@ -75,5 +76,6 @@ Matrix<float> floatMap(Matrix<T>& matrix, function<float(const T&)> mapper){
     return floatMatrix;
 }
 
+std::vector<uint8_t> toLinear(Matrix<GrayPixel>* src);
 
 void copySquare(Matrix<GrayPixel>* src, Matrix<GrayPixel>* dst, int fromX, int fromY, int dim);

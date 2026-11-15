@@ -1,4 +1,6 @@
 #include "matrix.hpp"
+#include <cstdint>
+#include <vector>
 
 using namespace std;
 
@@ -26,4 +28,22 @@ void copySquare(Matrix<GrayPixel>* src, Matrix<GrayPixel>* dst, int fromX, int f
             dst->set(i, j, value);
         }
     }
+}
+
+
+std::vector<uint8_t> toLinear(Matrix<GrayPixel>* src){
+
+    const int h = src->getRows();
+    const int w = src->getCols();
+    const int n = h * w;
+
+    std::vector<uint8_t> linear(n);
+
+    for (int r = 0; r<h; r++) {
+        for(int c = 0; c<w; c++){
+            linear[r*w+c] = src->get(r, c).level;
+        } 
+    }
+
+    return linear; 
 }
