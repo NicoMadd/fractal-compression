@@ -19,18 +19,8 @@
 
 using namespace std;
 
-namespace {
-string fmt_f(float v, int prec) {
-  ostringstream oss;
-  oss.imbue(locale::classic());
-  oss << fixed << setprecision(prec) << v;
-  return oss.str();
-}
-} // namespace
-
-GrayBlockCompression::GrayBlockCompression(int rbd, int dbd, int parallelism,
-                                           ReductionStrategy *rs)
-    : RBD(rbd), DBD(dbd), parallelism(parallelism), reduction_strategy(rs) {}
+GrayBlockCompression::GrayBlockCompression(int rbd, int dbd, ReductionStrategy *rs)
+    : RBD(rbd), DBD(dbd), reduction_strategy(rs) {}
 
 int GrayBlockCompression::range_size() { return this->RBD; }
 

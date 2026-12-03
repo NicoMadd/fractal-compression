@@ -17,7 +17,7 @@ struct DecompressResult {
 class PGMAPipeline {
   public:
     PGMAPipeline(PGMAImageMetadata& metadata, GrayBlockCompression& gbc, string runDir,
-                 int decompressionIterations, int decompressionParallelism, bool cleanCodebook,
+                 int decompressionIterations, bool cleanCodebook,
                  string originalImagePath);
     void run();
   private:
@@ -25,7 +25,6 @@ class PGMAPipeline {
     GrayBlockCompression gbc;
     string runDir;
     int decompressionIterations;
-    int decompressionParallelism;
     bool cleanCodebook;
     /** Path to the input reference PGM; used to re-read pixels for MSE/MAE like Java `recordIterationErrorMetrics`. */
     string originalImagePath;

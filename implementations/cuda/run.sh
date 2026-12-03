@@ -4,9 +4,27 @@ set -eo pipefail
 
 cd "$(dirname "$0")"
 
-# Set FORCE_COMPILE=1, or pass --fc, to always recompile. Otherwise skip g++
-# when main exists and is newer than all .cpp / .cu sources.
+# Set FORCE_COMPILE=1 or pass --fc to rebuild even if the build is current.
 FORCE_COMPILE="${FORCE_COMPILE:-0}"
+
+print_usage() {
+  cat <<'EOF'
+Usage: run.sh [build options] <image.pgm> <iterations> [range [domain]] [pipeline options]
+
+Build options:
+  --cuda-arch <arch>  Override CUDA_ARCH (e.g. sm_86). Default: detect the GPU,
+                      or use sm_75 if detection fails.
+  --fc                Force a rebuild (also: FORCE_COMPILE=1).
+  --release           Build with optimizations.
+  -h, --help          Show this help.
+
+Pipeline options:
+  -r <size>           Override the range size (default: 4).
+  -d <size>           Override the domain size (default: twice the range size).
+  -c                  Rebuild the codebook.
+  --debug             Enable verbose output.
+EOF
+}
 
 # Set flags used by both Mac and Linux
 COMMON_FLAGS=(-std=c++17 -Werror -Wall -Wextra -Wno-deprecated-declarations)
@@ -22,12 +40,26 @@ fi
 
 pass_args=()
 force_compile_arg=0
-for arg in "$@"; do
-  case "$arg" in
+release_arg=0
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    -h|--help)
+      print_usage
+      exit 0
+      ;;
     --fc) force_compile_arg=1 ;;
     --release) release_arg=1 ;;
-    *) pass_args+=("$arg") ;;
+    --cuda-arch)
+      if [[ -z "${2:-}" || "$2" == -* ]]; then
+        echo "Usage: --cuda-arch requires a CUDA architecture (e.g. sm_86)." >&2
+        exit 2
+      fi
+      CUDA_ARCH="$2"
+      shift
+      ;;
+    *) pass_args+=("$1") ;;
   esac
+  shift
 done
 
 # Development flags or release flags
@@ -39,7 +71,32 @@ else
   echo "Using development flags"
 fi
 
-CUDA_ARCH="${CUDA_ARCH:-sm_75}"
+# Use an explicit override or detect the GPU and target an architecture nvcc supports.
+if [[ -z "${CUDA_ARCH:-}" ]]; then
+  gpu_id="${CUDA_VISIBLE_DEVICES%%,*}"
+  compute_cap=$(nvidia-smi -i "${gpu_id:-0}" --query-gpu=compute_cap --format=csv,noheader 2>/dev/null) || compute_cap=
+  if [[ "$compute_cap" =~ ^[[:space:]]*([0-9]+)\.([0-9]+)[[:space:]]*$ ]]; then
+    gpu_sm="${BASH_REMATCH[1]}${BASH_REMATCH[2]}"
+    best_sm=0
+    while IFS= read -r target; do
+      if [[ "$target" =~ ^sm_([0-9]+)$ ]]; then
+        target_sm="${BASH_REMATCH[1]}"
+        if (( target_sm <= gpu_sm && target_sm > best_sm )); then
+          best_sm="$target_sm"
+        fi
+      fi
+    done < <(nvcc --list-gpu-code)
+    if (( best_sm == 0 )); then
+      echo "No nvcc target found for GPU compute capability $compute_cap. Set CUDA_ARCH or use --cuda-arch." >&2
+      exit 1
+    fi
+    CUDA_ARCH="sm_$best_sm"
+  else
+    CUDA_ARCH=sm_75
+  fi
+fi
+echo "CUDA architecture: $CUDA_ARCH"
+
 NVCC_FLAGS=(-std=c++17 -arch="${CUDA_ARCH}" -Xcompiler -Wall,-Wextra)
 if [[ "$release_arg" -eq 1 ]]; then
   NVCC_FLAGS+=(-O3)
@@ -68,6 +125,11 @@ case "${FORCE_COMPILE}" in
   1|true|yes|on) should_compile=1 ;;
 esac
 [[ "$force_compile_arg" -eq 1 ]] && should_compile=1
+
+build_config="$CUDA_ARCH:$release_arg"
+if [[ ! -f .cuda-build-config || "$(< .cuda-build-config)" != "$build_config" ]]; then
+  should_compile=1
+fi
 
 # Miniz (C) for DEFLATE .zip baselines, same as Java {@code ZipOutputStream} / level 9
 miniz_c=(third_party/miniz.c third_party/miniz_tdef.c third_party/miniz_tinfl.c third_party/miniz_zip.c)
@@ -115,6 +177,7 @@ if [[ "$should_compile" -eq 1 ]]; then
 
   g++ "${COMMON_FLAGS[@]}" "${PLATFORM_FLAGS[@]}" \
     -o main "${sources[@]}" "${cuda_objects[@]}" "${miniz_o[@]}" -lcudart
+  printf '%s\n' "$build_config" > .cuda-build-config
   echo "Compiled executable: ./main"
 else
   echo "Skipping compile (main executable up to date). Set FORCE_COMPILE=1 or use --fc to rebuild."

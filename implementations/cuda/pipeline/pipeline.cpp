@@ -37,11 +37,10 @@ namespace {
 }
 
 PGMAPipeline::PGMAPipeline(PGMAImageMetadata& metadata, GrayBlockCompression& gbc, string runDir,
-                           int decompressionIterations, int decompressionParallelism, bool cleanCodebook,
+                           int decompressionIterations, bool cleanCodebook,
                            string originalImagePath)
     : metadata(metadata), gbc(gbc), runDir(std::move(runDir)),
-      decompressionIterations(decompressionIterations),
-      decompressionParallelism(decompressionParallelism), cleanCodebook(cleanCodebook),
+      decompressionIterations(decompressionIterations), cleanCodebook(cleanCodebook),
       originalImagePath(std::move(originalImagePath)) {
 }
 
