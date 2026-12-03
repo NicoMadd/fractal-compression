@@ -41,10 +41,10 @@ class GrayBlockCompression {
     Matrix<Block> reduced_domain_blocks;
 
     ReductionStrategy* reduction_strategy;
+    FractalMapping* h_mappings = nullptr;
 
     // GPU vars
     uint8_t* d_pixels = nullptr;
-    FractalMapping* d_mappings = nullptr;
 
 
     vector<uint8_t> map_pixels_to_linear();

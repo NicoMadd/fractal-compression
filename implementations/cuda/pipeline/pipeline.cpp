@@ -99,6 +99,9 @@ void PGMAPipeline::run() {
   cout << "Range mappings: " << fractalMappings->size() << '\n';
 
   const DecompressResult dr = this->decompress(fractalMappings);
+
+  delete fractalMappings;
+
   compression_baselines::printRunBaselinesAndCompressionRatios(
       this->runDir, codebookPath, this->originalImagePath, this->decompressionIterations, dr.mse, dr.mae, dr.psnr);
 }

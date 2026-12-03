@@ -83,34 +83,13 @@ vector<FractalMapping>* GrayBlockCompression::build_fractal_mappings() {
 
   // Assign space for fractal mappings
   size_t total_mappings = image_pixels_linear.size() / pow(RBD,2);
-  cudaMalloc(&d_mappings, total_mappings * sizeof(FractalMapping)); 
+  std::vector<FractalMapping> *h_mappings = new std::vector<FractalMapping>(total_mappings);
 
 
-  launch_compression_kernel(d_pixels, d_mappings, total_mappings, RBD, DBD, image_height, image_width);
+  launch_compression_kernel(d_pixels, h_mappings->data(), total_mappings, RBD, DBD, image_height, image_width);
   
+  cudaFree(d_pixels);
 
-  const auto t0 = chrono::high_resolution_clock::now();
-  for (int i = 0; i < rows; ++i) {
-    for (int j = 0; j < cols; ++j) {
-      Block b = this->domain_blocks.get(i, j);
-      Matrix<GrayPixel> *reduced_pixels =
-          b.reduce(this->RBD, this->reduction_strategy);
-      Block reduced_block(reduced_pixels, b.x, b.y, this->RBD, this->RBD);
-      this->reduced_domain_blocks.set(i, j, reduced_block);
-    }
-  }
-  const auto t1 = chrono::high_resolution_clock::now();
-  const auto duration =
-      chrono::duration_cast<chrono::milliseconds>(t1 - t0).count();
-  cout << "build_reduced_domains: " << duration << "ms\n";
-
-  if (run_logging::is_debug() && rows > 0 && cols > 0) {
-    Block sample = this->reduced_domain_blocks.get(0, 0);
-    run_logging::debug("build_reduced_domains: grid " + to_string(rows) + "x" +
-                       to_string(cols) +
-                       " reduced blocks; sample [0,0] domain origin (" +
-                       to_string(sample.x) + "," + to_string(sample.y) +
-                       ") mean=" + fmt_f(sample.mean(), 4));
-  }
+  return h_mappings;
 }
 
