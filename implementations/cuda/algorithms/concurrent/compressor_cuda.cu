@@ -4,6 +4,11 @@
 #include "compressor_cuda.cuh"
 #include <cstdint>
 #include <cfloat>
+#include <stdexcept>
+
+
+constexpr long MAX_CUDA_MEMORY = 6l * 1024 * 1024 * 1024; // 6GB
+constexpr int comparisonBlockSize = 1024;
 
 
 
@@ -11,7 +16,7 @@ struct RangeDomainComparison {
     int range_block_index;
     int domain_block_index;
     int transformation_index;
-    float error;
+    float error = FLT_MAX;
     float scale;
     float offset;
 };
@@ -153,8 +158,8 @@ __global__ void comparison_kernel(
     const uint8_t *d_pixels,
     const uint8_t *d_reduced_pixels,
     RangeDomainComparison *d_comparisons,
-    int total_mappings,
-    int total_candidates,
+    int batch_start_range,
+    int batch_size,
     int rbd,
     int dbd,
     int image_height,
@@ -163,14 +168,14 @@ __global__ void comparison_kernel(
 
     int candidate_index = blockIdx.x * blockDim.x + threadIdx.x;
 
-    if (candidate_index >= total_candidates) {
+    if (candidate_index >= batch_size) {
         return; // Out of bounds, exit the kernel.
     }
 
 
     int total_domains = (image_height / dbd) * (image_width / dbd);
 
-    int range_index = candidate_index / (total_domains * 8);
+    int range_index = batch_start_range + candidate_index / (total_domains * 8);
     int domain_index = (candidate_index / 8) % total_domains;
     int transformation_index = candidate_index % 8;
     auto transformation = static_cast<TransformationType>(transformation_index);
@@ -236,7 +241,7 @@ __global__ void comparison_kernel(
         }
     }
 
-    // Store the results in the d_comparisons array at the appropriate index.
+    // Store the results in the d_comparisons array at the batch index.
     d_comparisons[candidate_index] = build_comparison(range_index, domain_index, transformation_index, error, scale, offset);
 
 }
@@ -292,33 +297,47 @@ __global__ void domain_reduction_kernel(const uint8_t* d_pixels, uint8_t* d_redu
     * Kernel for selecting the best candidate for each range block.
 */
 
-__global__ void candidate_selection_kernel(const int total_mappings, const int total_domains, RangeDomainComparison* d_comparisons, RangeDomainComparison* d_chosen_candidates) {
+__global__ void candidate_selection_kernel(
+    const int total_mappings, 
+    const int total_domains, 
+    RangeDomainComparison* d_comparisons, 
+    RangeDomainComparison* d_chosen_candidates, 
+    const int distinct_ranges_in_batch,
 
-    int mapping_index = blockIdx.x * blockDim.x + threadIdx.x;
+    const int batch_size) {
 
-    if (mapping_index >= total_mappings) {
+
+    int range_index = blockIdx.x * blockDim.x + threadIdx.x;
+
+
+
+    if (range_index >= distinct_ranges_in_batch || range_index >= total_mappings) {
         return; // Out of bounds, exit the kernel.
     }
 
-    // loop over all domains and transformations to find the best candidate for this range block
-    RangeDomainComparison best_candidate;
-    best_candidate.error = FLT_MAX; // Initialize with a large error
+    int domains_per_range = total_domains * 8; // 8 transformations per domain
+    int start_candidate_index = range_index * domains_per_range;
 
-    for (int domain_index = 0; domain_index < total_domains; ++domain_index) {
-        for (int transformation_index = 0; transformation_index < 8; ++transformation_index) {
-            int candidate_index = mapping_index * total_domains * 8 + domain_index * 8 + transformation_index;
-            RangeDomainComparison current_candidate = d_comparisons[candidate_index];
 
-            if (current_candidate.error < best_candidate.error) {
-                best_candidate = current_candidate;
-            }
+    RangeDomainComparison best_candidate = d_comparisons[start_candidate_index];
+
+    for (int i = 1; i < domains_per_range; ++i) {
+        int candidate_index = start_candidate_index + i;
+        if (candidate_index >= batch_size) {
+            break; // Out of bounds for this batch
         }
+        RangeDomainComparison current_candidate = d_comparisons[candidate_index];
+
+
+        if (current_candidate.error < best_candidate.error) {
+            best_candidate = current_candidate;
+        }
+
     }
 
     // Store the best candidate for this range block
-    d_chosen_candidates[mapping_index] = best_candidate;
+    d_chosen_candidates[best_candidate.range_block_index] = best_candidate;
     
-
 }
 
 
@@ -341,13 +360,31 @@ void launch_compression_kernel(
         int image_height, 
         int image_width){
 
+    if (total_mappings == 0) {
+        return;
+    }
+
+    const int domain_rows = image_height / dbd;
+    const int domain_cols = image_width / dbd;
+    const int64_t domain_count = static_cast<int64_t>(domain_rows) * domain_cols;
+    const int candidate_capacity = MAX_CUDA_MEMORY / sizeof(RangeDomainComparison);
+   
+    if (domain_count <= 0) {
+        throw std::runtime_error("Compression requires at least one complete domain block");
+    }
+
+    if (domain_count > candidate_capacity / 8) {
+        throw std::runtime_error("Comparison buffer budget cannot hold one complete range");
+    }
+
+    const int total_domains = static_cast<int>(domain_count);
+    const int candidates_per_range = total_domains * 8;
+    const int ranges_per_batch = candidate_capacity / candidates_per_range;
+
     // Allocate reduced domain blocks
-    //
     // Total size is total reduced blocks which is the same as total_mappings
     // times range_block_size which is rbd square as long as we keep square sized blocks.
-    
     uint8_t* d_reduced_pixels = nullptr;
-
     cudaMalloc(&d_reduced_pixels, image_height * image_width);
 
 
@@ -355,33 +392,42 @@ void launch_compression_kernel(
     // domain has the range block's dimensions, use one thread per range pixel.
     dim3 domainReductionBlockSize(rbd, rbd);   
     
-    // One block handles one domain; cover all domains in the image.
-    const int domain_rows = image_height / dbd;
-    const int domain_cols = image_width / dbd;
-    dim3 domainReductionGridSize(domain_cols, domain_rows);
+    // TODO: Make it memory efficient by processing it in batches instead of all at once. This will require a more complex kernel design.
 
+    // One block handles one domain; cover all domains in the image.
+    dim3 domainReductionGridSize(domain_cols, domain_rows);
     domain_reduction_kernel<<<domainReductionGridSize, domainReductionBlockSize>>>(d_pixels, d_reduced_pixels, rbd, dbd, image_height, image_width);
 
-
-    const int total_domains = domain_rows * domain_cols;
-    const int total_candidates = total_mappings * total_domains * 8;
-    const int comparisonBlockSize = 1024;
-    const dim3 comparisonGridSize = (total_candidates + comparisonBlockSize - 1) / comparisonBlockSize;
-
-    // Allocate memory for comparisons and chosen candidates
-    RangeDomainComparison* d_comparisons = nullptr;
+    // Allocate memory for chosen candidates
     RangeDomainComparison* d_chosen_candidates = nullptr;
-    cudaMalloc(&d_comparisons, total_candidates * sizeof(RangeDomainComparison));
     cudaMalloc(&d_chosen_candidates, total_mappings * sizeof(RangeDomainComparison));
 
-    // Launch the comparison kernel to compute errors for all range-domain pairs and transformations
-    comparison_kernel<<<comparisonGridSize, comparisonBlockSize>>>(d_pixels, d_reduced_pixels, d_comparisons, total_mappings,total_candidates, rbd, dbd, image_height, image_width);
+    for (int batch_start_range = 0; batch_start_range < total_mappings;) {
+        const int ranges_in_batch = min(ranges_per_batch, total_mappings - batch_start_range);
+        const int batch_size = ranges_in_batch * candidates_per_range;
 
-    // Launch the candidate selection kernel to find the best candidate for each range block
-    const int selectionBlockSize = 256;
-    const int selectionGridSize = (total_mappings + selectionBlockSize - 1) / selectionBlockSize;
-    candidate_selection_kernel<<<selectionGridSize,selectionBlockSize>>>(total_mappings, total_domains, d_comparisons, d_chosen_candidates);
+        // Allocate memory for the current batch of comparisons and selections
+        RangeDomainComparison* d_comparisons = nullptr;
+        cudaMalloc(&d_comparisons, batch_size * sizeof(RangeDomainComparison));
 
+        // Launch the comparison kernel for the current batch
+        const dim3 comparisonGridSize = (batch_size + comparisonBlockSize - 1) / comparisonBlockSize;
+
+        comparison_kernel<<<comparisonGridSize, comparisonBlockSize>>>(
+            d_pixels, d_reduced_pixels, d_comparisons, batch_start_range, batch_size, rbd, dbd, image_height, image_width
+        );
+
+        // Select one winner per range in the batch.
+        const dim3 selectionGridSize = (ranges_in_batch + comparisonBlockSize - 1) / comparisonBlockSize;
+        const dim3 selectionBlockSize = comparisonBlockSize;
+
+        candidate_selection_kernel<<<selectionGridSize, selectionBlockSize>>>(
+            total_mappings, total_domains, d_comparisons, d_chosen_candidates, ranges_in_batch, batch_size
+        );
+
+        cudaFree(d_comparisons); // Free the memory for the current batch of comparisons
+        batch_start_range += ranges_in_batch;
+    }
 
     // Copy the chosen candidates back to the host and build the final fractal mappings
     RangeDomainComparison* h_chosen_candidates = new RangeDomainComparison[total_mappings];
@@ -390,18 +436,17 @@ void launch_compression_kernel(
     for (int i = 0; i < total_mappings; ++i) {
         int range_x, range_y, domain_x, domain_y;
         int ranges_per_row = image_width / rbd;
-        range_y = (h_chosen_candidates[i].range_block_index / ranges_per_row) * rbd;
-        range_x = (h_chosen_candidates[i].range_block_index % ranges_per_row) * rbd;
+        range_x = (h_chosen_candidates[i].range_block_index / ranges_per_row) * rbd;
+        range_y = (h_chosen_candidates[i].range_block_index % ranges_per_row) * rbd;
 
         int domains_per_row = image_width / dbd;
-        domain_y = (h_chosen_candidates[i].domain_block_index / domains_per_row) * dbd;
-        domain_x = (h_chosen_candidates[i].domain_block_index % domains_per_row) * dbd;
+        domain_x = (h_chosen_candidates[i].domain_block_index / domains_per_row) * dbd;
+        domain_y = (h_chosen_candidates[i].domain_block_index % domains_per_row) * dbd;
 
         h_mappings[i] = FractalMapping(range_x, range_y, domain_x, domain_y, h_chosen_candidates[i].scale, h_chosen_candidates[i].offset, static_cast<TransformationType>(h_chosen_candidates[i].transformation_index));
     }
 
     cudaFree(d_reduced_pixels);
-    cudaFree(d_comparisons);
     cudaFree(d_chosen_candidates);
     delete[] h_chosen_candidates;
 

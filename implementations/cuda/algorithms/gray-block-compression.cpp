@@ -76,7 +76,13 @@ vector<FractalMapping>* GrayBlockCompression::build_fractal_mappings() {
   std::vector<FractalMapping> *h_mappings = new std::vector<FractalMapping>(total_mappings);
 
 
-  launch_compression_kernel(d_pixels, h_mappings->data(), total_mappings, RBD, DBD, image_height, image_width);
+  try {
+    launch_compression_kernel(d_pixels, h_mappings->data(), total_mappings, RBD, DBD, image_height, image_width);
+  } catch (...) {
+    cudaFree(d_pixels);
+    delete h_mappings;
+    throw;
+  }
   
   cudaFree(d_pixels);
 
