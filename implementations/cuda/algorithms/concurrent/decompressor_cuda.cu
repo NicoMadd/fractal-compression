@@ -20,13 +20,14 @@ __global__ void decompression_kernel(
 
     const FractalMapping fm = d_mappings[mapping_idx];
 
-    uint8_t pixel1 = d_img[(fm.domain_x + pixelX * ratio ) * width + fm.domain_y + pixelY * ratio];
-    uint8_t pixel2 = d_img[(fm.domain_x + pixelX * ratio ) * width + fm.domain_y + pixelY * ratio + 1];
-    uint8_t pixel3 = d_img[(fm.domain_x + pixelX * ratio ) * width + fm.domain_y + pixelY * ratio + width];
-    uint8_t pixel4 = d_img[(fm.domain_x + pixelX * ratio ) * width + fm.domain_y + pixelY * ratio + width + 1];
-    
-    // FIXME: This should be adapted to n ratio not just 2x2; 
-    float avg = ( pixel1 + pixel2 + pixel3 + pixel4 ) / 4; 
+    float sum = 0.0f;
+    for(int i = 0; i < ratio; i++){
+        for(int j = 0; j < ratio; j++){
+            sum += d_img[(fm.domain_x + pixelX * ratio + i) * width + fm.domain_y + pixelY * ratio + j];
+        }
+    }
+    float avg = sum / (ratio * ratio);
+
 
    
     int finalPixelX=pixelX, finalPixelY=pixelY;
