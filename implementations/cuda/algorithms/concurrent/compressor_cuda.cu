@@ -4,13 +4,30 @@
 #include "compressor_cuda.cuh"
 #include <cstdint>
 #include <cfloat>
+#include <iomanip>
+#include <sstream>
 #include <stdexcept>
+#include <string>
 
-
-constexpr long MAX_CUDA_MEMORY = 6l * 1024 * 1024 * 1024; // 6GB
 constexpr int comparisonBlockSize = 1024;
 
+static std::string format_allocation_size(size_t bytes) {
+    constexpr double scale = 1024.0;
+    constexpr const char* units[] = {"KiB", "MiB", "GiB", "TiB", "PiB", "EiB"};
+    constexpr size_t unit_count = sizeof(units) / sizeof(units[0]);
+    double amount = static_cast<double>(bytes) / scale;
+    size_t unit_index = 0;
 
+    while (amount >= scale && unit_index + 1 < unit_count) {
+        amount /= scale;
+        ++unit_index;
+    }
+
+    std::ostringstream formatted;
+    formatted << std::fixed << std::setprecision(amount < 1.0 ? 3 : 2)
+              << amount << ' ' << units[unit_index];
+    return formatted.str();
+}
 
 struct RangeDomainComparison {
     int range_block_index;
@@ -21,6 +38,16 @@ struct RangeDomainComparison {
     float offset;
 };
 
+/**
+ * 
+ * 
+ */
+
+size_t get_free_cuda_memory() {
+    size_t free_mem, total_mem;
+    cudaMemGetInfo(&free_mem, &total_mem);
+    return free_mem;
+}
 
 /**
  * @brief Reads a pixel of the transformed domain from the original buffer.
@@ -337,7 +364,6 @@ __global__ void candidate_selection_kernel(
 
     // Store the best candidate for this range block
     d_chosen_candidates[best_candidate.range_block_index] = best_candidate;
-    
 }
 
 
@@ -358,7 +384,7 @@ void launch_compression_kernel(
         int rbd, 
         int dbd, 
         int image_height, 
-        int image_width){
+        int image_width) {
 
     if (total_mappings == 0) {
         return;
@@ -367,7 +393,27 @@ void launch_compression_kernel(
     const int domain_rows = image_height / dbd;
     const int domain_cols = image_width / dbd;
     const int64_t domain_count = static_cast<int64_t>(domain_rows) * domain_cols;
-    const int candidate_capacity = MAX_CUDA_MEMORY / sizeof(RangeDomainComparison);
+
+    // Allocate reduced domain blocks
+    // Total size is total reduced blocks which is the same as total_mappings
+    // times range_block_size which is rbd square as long as we keep square sized blocks.
+    uint8_t* d_reduced_pixels = nullptr;
+    const size_t reduced_pixels_bytes = static_cast<size_t>(image_height) * image_width;
+    const cudaError_t reduced_pixels_error = cudaMalloc(&d_reduced_pixels, reduced_pixels_bytes);
+    if (reduced_pixels_error == cudaErrorMemoryAllocation) {
+        throw std::runtime_error("CUDA OOM allocating reduced domains: " + format_allocation_size(reduced_pixels_bytes));
+    }
+
+    // Allocate memory for chosen candidates
+    RangeDomainComparison* d_chosen_candidates = nullptr;
+    const size_t chosen_candidates_bytes = total_mappings * sizeof(RangeDomainComparison);
+    const cudaError_t chosen_candidates_error = cudaMalloc(&d_chosen_candidates, chosen_candidates_bytes);
+    if (chosen_candidates_error == cudaErrorMemoryAllocation) {
+        cudaFree(d_reduced_pixels);
+        throw std::runtime_error("CUDA OOM allocating chosen candidates: " + format_allocation_size(chosen_candidates_bytes));
+    }
+
+    const int candidate_capacity = get_free_cuda_memory() / sizeof(RangeDomainComparison);
    
     if (domain_count <= 0) {
         throw std::runtime_error("Compression requires at least one complete domain block");
@@ -381,11 +427,7 @@ void launch_compression_kernel(
     const int candidates_per_range = total_domains * 8;
     const int ranges_per_batch = candidate_capacity / candidates_per_range;
 
-    // Allocate reduced domain blocks
-    // Total size is total reduced blocks which is the same as total_mappings
-    // times range_block_size which is rbd square as long as we keep square sized blocks.
-    uint8_t* d_reduced_pixels = nullptr;
-    cudaMalloc(&d_reduced_pixels, image_height * image_width);
+
 
 
     // One thread computes one pixel of the reduced domain. Since the reduced
@@ -398,9 +440,6 @@ void launch_compression_kernel(
     dim3 domainReductionGridSize(domain_cols, domain_rows);
     domain_reduction_kernel<<<domainReductionGridSize, domainReductionBlockSize>>>(d_pixels, d_reduced_pixels, rbd, dbd, image_height, image_width);
 
-    // Allocate memory for chosen candidates
-    RangeDomainComparison* d_chosen_candidates = nullptr;
-    cudaMalloc(&d_chosen_candidates, total_mappings * sizeof(RangeDomainComparison));
 
     for (int batch_start_range = 0; batch_start_range < total_mappings;) {
         const int ranges_in_batch = min(ranges_per_batch, total_mappings - batch_start_range);
@@ -408,7 +447,13 @@ void launch_compression_kernel(
 
         // Allocate memory for the current batch of comparisons and selections
         RangeDomainComparison* d_comparisons = nullptr;
-        cudaMalloc(&d_comparisons, batch_size * sizeof(RangeDomainComparison));
+        const size_t comparison_bytes = batch_size * sizeof(RangeDomainComparison);
+        const cudaError_t comparison_error = cudaMalloc(&d_comparisons, comparison_bytes);
+        if (comparison_error == cudaErrorMemoryAllocation) {
+            cudaFree(d_chosen_candidates);
+            cudaFree(d_reduced_pixels);
+            throw std::runtime_error("CUDA OOM allocating comparison batch: " + format_allocation_size(comparison_bytes));
+        }
 
         // Launch the comparison kernel for the current batch
         const dim3 comparisonGridSize = (batch_size + comparisonBlockSize - 1) / comparisonBlockSize;
