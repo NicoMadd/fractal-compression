@@ -71,7 +71,7 @@ vector<FractalMapping>* GrayBlockCompression::build_fractal_mappings() {
                     "Copying compression input image to CUDA");
 
   // Assign space for fractal mappings
-  size_t total_mappings = image_pixels_linear.size() / pow(RBD,2);
+  size_t total_mappings = (image_height / RBD) * (image_width / RBD);
   auto h_mappings = std::make_unique<std::vector<FractalMapping>>(total_mappings);
   launch_compression_kernel(d_pixels.get(), h_mappings->data(), total_mappings, RBD, DBD, image_height, image_width,
                             cuda_user_suggestion_memory_usage);
