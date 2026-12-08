@@ -134,6 +134,11 @@ std::optional<PipelineParams> PipelineParams::parse(int argc, const char* argv[]
         rangeSize = 4;
     }
 
+    if (rangeSize > 32) {
+        std::cerr << "CUDA range size must be at most 32 (1024 threads per block).\n";
+        return std::nullopt;
+    }
+
     int domainSize;
     if (domainFlag > 0) {
         domainSize = domainFlag;
