@@ -8,6 +8,7 @@
 #include <exception>
 #include <iostream>
 #include <optional>
+#include <stdexcept>
 #include <string>
 
 using namespace std;
@@ -26,6 +27,11 @@ int main(int argc, const char *argv[]) {
 
     PGMAImageMetadata metadata = loadImage(params.imagePath);
     cout << "Loaded PGM: " << metadata.width << "x" << metadata.height << '\n';
+
+    // Check that the image dimensions are multiples of the range size
+    if (metadata.width % params.rangeSize != 0 || metadata.height % params.rangeSize != 0) {
+      throw std::runtime_error("Image width and height must be multiples of the range size");
+    }
 
     string runDir = file_paths::cudaProcessRunDir(params.imagePath);
     file_paths::ensureDirectoryExists(runDir);
