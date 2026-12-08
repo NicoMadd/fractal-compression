@@ -1,4 +1,5 @@
 #include "decompressor_cuda.cuh"
+#include "../../utils/cuda_error.hpp"
 #include <cstdint>
 #include <cuda_runtime.h>
 
@@ -86,5 +87,6 @@ void launch_decompression_kernel(
     int rangeSize) {
     decompression_kernel<<<num_mappings, dim3(rangeSize, rangeSize)>>>(
         d_mappings, d_img, d_next, width, height, domainSize, rangeSize);
-    cudaDeviceSynchronize();
+    cuda_utils::check(cudaGetLastError(), "Launching CUDA decompression");
+    cuda_utils::check(cudaDeviceSynchronize(), "Executing CUDA decompression");
 }

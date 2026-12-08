@@ -3,6 +3,7 @@
 #include "../utils/matrix.hpp"
 #include "../executors/executors.hpp"
 #include "../fractal/block/block.hpp"
+#include "../utils/cuda_error.hpp"
 #include "../utils/run_logging.hpp"
 #include <algorithm>
 #include <chrono>
@@ -13,6 +14,7 @@
 #include <driver_types.h>
 #include <iomanip>
 #include <iostream>
+#include <memory>
 #include <mutex>
 #include <sstream>
 #include <vector>
@@ -63,30 +65,17 @@ GrayBlockCompression::compress(PGMAImageMetadata metadata) {
 
 
 vector<FractalMapping>* GrayBlockCompression::build_fractal_mappings() {
-
-  // Load pixels into GPU memory
-  cudaMalloc(&d_pixels, this->image_height * this->image_width);
-
   std::vector<uint8_t> image_pixels_linear = toLinear(this->image_pixels);
-
-  cudaMemcpy(d_pixels, image_pixels_linear.data(), image_pixels_linear.size(), cudaMemcpyHostToDevice);
+  auto d_pixels = cuda_utils::allocate<uint8_t>(image_pixels_linear.size(), "compression input image");
+  cuda_utils::check(cudaMemcpy(d_pixels.get(), image_pixels_linear.data(), image_pixels_linear.size(), cudaMemcpyHostToDevice),
+                    "Copying compression input image to CUDA");
 
   // Assign space for fractal mappings
   size_t total_mappings = image_pixels_linear.size() / pow(RBD,2);
-  std::vector<FractalMapping> *h_mappings = new std::vector<FractalMapping>(total_mappings);
+  auto h_mappings = std::make_unique<std::vector<FractalMapping>>(total_mappings);
+  launch_compression_kernel(d_pixels.get(), h_mappings->data(), total_mappings, RBD, DBD, image_height, image_width,
+                            cuda_user_suggestion_memory_usage);
 
-
-  try {
-    launch_compression_kernel(d_pixels, h_mappings->data(), total_mappings, RBD, DBD, image_height, image_width,
-                              cuda_user_suggestion_memory_usage);
-  } catch (...) {
-    cudaFree(d_pixels);
-    delete h_mappings;
-    throw;
-  }
-  
-  cudaFree(d_pixels);
-
-  return h_mappings;
+  return h_mappings.release();
 }
 

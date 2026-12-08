@@ -42,10 +42,6 @@ class GrayBlockCompression {
     ReductionStrategy* reduction_strategy;
     FractalMapping* h_mappings = nullptr;
 
-    // GPU vars
-    uint8_t* d_pixels = nullptr;
-
-
     vector<uint8_t> map_pixels_to_linear();
     void finalize_range_match(const FractalMapping& mapping,
                               vector<FractalMapping>* fractal_mappings, int& done, int total_ranges, int step);

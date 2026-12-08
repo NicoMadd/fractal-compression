@@ -2,34 +2,15 @@
 
 
 #include "compressor_cuda.cuh"
+#include "../../utils/cuda_error.hpp"
 #include <cstdint>
 #include <cfloat>
-#include <iomanip>
-#include <sstream>
 #include <iostream>
 #include <limits>
+#include <memory>
 #include <stdexcept>
-#include <string>
 
 constexpr int comparisonBlockSize = 1024;
-
-static std::string format_allocation_size(size_t bytes) {
-    constexpr double scale = 1024.0;
-    constexpr const char* units[] = {"KiB", "MiB", "GiB", "TiB", "PiB", "EiB"};
-    constexpr size_t unit_count = sizeof(units) / sizeof(units[0]);
-    double amount = static_cast<double>(bytes) / scale;
-    size_t unit_index = 0;
-
-    while (amount >= scale && unit_index + 1 < unit_count) {
-        amount /= scale;
-        ++unit_index;
-    }
-
-    std::ostringstream formatted;
-    formatted << std::fixed << std::setprecision(amount < 1.0 ? 3 : 2)
-              << amount << ' ' << units[unit_index];
-    return formatted.str();
-}
 
 struct RangeDomainComparison {
     int range_block_index;
@@ -49,10 +30,7 @@ size_t get_cuda_memory(size_t user_suggestion) {
 
     // Get the amount of free and total memory on the CUDA device
     size_t free_mem, total_mem;
-    const cudaError_t status = cudaMemGetInfo(&free_mem, &total_mem);
-    if (status != cudaSuccess) {
-        throw std::runtime_error(std::string("Querying available CUDA memory: ") + cudaGetErrorString(status));
-    }
+    cuda_utils::check(cudaMemGetInfo(&free_mem, &total_mem), "Querying available CUDA memory");
     if (user_suggestion == 0) {
         return free_mem;
     }
@@ -61,8 +39,8 @@ size_t get_cuda_memory(size_t user_suggestion) {
 
     if(to_be_allocated_mem < user_suggestion){
         std::cerr << "Warning: CUDA memory budget reduced from "
-          << format_allocation_size(user_suggestion) << " to "
-          << format_allocation_size(to_be_allocated_mem) << '\n';
+          << cuda_utils::format_allocation_size(user_suggestion) << " to "
+          << cuda_utils::format_allocation_size(to_be_allocated_mem) << '\n';
     }
 
     return to_be_allocated_mem;
@@ -418,37 +396,17 @@ void launch_compression_kernel(
         throw std::runtime_error("Compression requires at least one complete domain block");
     }
 
-    // Allocate reduced domain blocks
-    // Total size is total reduced blocks which is the same as total_mappings
-    // times range_block_size which is rbd square as long as we keep square sized blocks.
-    uint8_t* d_reduced_pixels = nullptr;
     const size_t reduced_pixels_bytes = static_cast<size_t>(image_height) * image_width;
-    const cudaError_t reduced_pixels_error = cudaMalloc(&d_reduced_pixels, reduced_pixels_bytes);
-    if (reduced_pixels_error == cudaErrorMemoryAllocation) {
-        throw std::runtime_error("CUDA OOM allocating reduced domains: " + format_allocation_size(reduced_pixels_bytes));
-    }
+    auto d_reduced_pixels = cuda_utils::allocate<uint8_t>(reduced_pixels_bytes, "reduced domains");
 
-    // Allocate memory for chosen candidates
-    RangeDomainComparison* d_chosen_candidates = nullptr;
     const size_t chosen_candidates_bytes = total_mappings * sizeof(RangeDomainComparison);
-    const cudaError_t chosen_candidates_error = cudaMalloc(&d_chosen_candidates, chosen_candidates_bytes);
-    if (chosen_candidates_error == cudaErrorMemoryAllocation) {
-        cudaFree(d_reduced_pixels);
-        throw std::runtime_error("CUDA OOM allocating chosen candidates: " + format_allocation_size(chosen_candidates_bytes));
-    }
+    auto d_chosen_candidates = cuda_utils::allocate<RangeDomainComparison>(chosen_candidates_bytes, "chosen candidates");
 
-    int candidate_capacity;
-    try {
-        constexpr size_t max_launch_candidates = std::numeric_limits<int>::max() - (comparisonBlockSize - 1);
-        const size_t budget = get_cuda_memory(cuda_user_suggestion_memory_usage);
-        candidate_capacity = static_cast<int>(min(budget / sizeof(RangeDomainComparison), max_launch_candidates));
-        if (domain_count > candidate_capacity / 8) {
-            throw std::runtime_error("Comparison buffer budget cannot hold one complete range");
-        }
-    } catch (...) {
-        cudaFree(d_chosen_candidates);
-        cudaFree(d_reduced_pixels);
-        throw;
+    constexpr size_t max_launch_candidates = std::numeric_limits<int>::max() - (comparisonBlockSize - 1);
+    const size_t budget = get_cuda_memory(cuda_user_suggestion_memory_usage);
+    const int candidate_capacity = static_cast<int>(min(budget / sizeof(RangeDomainComparison), max_launch_candidates));
+    if (domain_count > candidate_capacity / 8) {
+        throw std::runtime_error("Comparison buffer budget cannot hold one complete range");
     }
 
     const int total_domains = static_cast<int>(domain_count);
@@ -461,45 +419,45 @@ void launch_compression_kernel(
 
     // One block handles one domain; cover all domains in the image.
     dim3 domainReductionGridSize(domain_cols, domain_rows);
-    domain_reduction_kernel<<<domainReductionGridSize, domainReductionBlockSize>>>(d_pixels, d_reduced_pixels, rbd, dbd, image_height, image_width);
-
+    domain_reduction_kernel<<<domainReductionGridSize, domainReductionBlockSize>>>(
+        d_pixels, d_reduced_pixels.get(), rbd, dbd, image_height, image_width
+    );
+    cuda_utils::check(cudaGetLastError(), "Launching CUDA domain reduction");
 
     for (int batch_start_range = 0; batch_start_range < total_mappings;) {
         const int ranges_in_batch = min(ranges_per_batch, total_mappings - batch_start_range);
         const int batch_size = ranges_in_batch * candidates_per_range;
 
         // Allocate memory for the current batch of comparisons and selections
-        RangeDomainComparison* d_comparisons = nullptr;
         const size_t comparison_bytes = batch_size * sizeof(RangeDomainComparison);
-        const cudaError_t comparison_error = cudaMalloc(&d_comparisons, comparison_bytes);
-        if (comparison_error == cudaErrorMemoryAllocation) {
-            cudaFree(d_chosen_candidates);
-            cudaFree(d_reduced_pixels);
-            throw std::runtime_error("CUDA OOM allocating comparison batch: " + format_allocation_size(comparison_bytes));
-        }
+        auto d_comparisons = cuda_utils::allocate<RangeDomainComparison>(comparison_bytes, "comparison batch");
 
         // Launch the comparison kernel for the current batch
         const dim3 comparisonGridSize = (batch_size + comparisonBlockSize - 1) / comparisonBlockSize;
 
         comparison_kernel<<<comparisonGridSize, comparisonBlockSize>>>(
-            d_pixels, d_reduced_pixels, d_comparisons, batch_start_range, batch_size, rbd, dbd, image_height, image_width
+            d_pixels, d_reduced_pixels.get(), d_comparisons.get(), batch_start_range, batch_size, rbd, dbd, image_height, image_width
         );
+        cuda_utils::check(cudaGetLastError(), "Launching CUDA comparison");
 
         // Select one winner per range in the batch.
         const dim3 selectionGridSize = (ranges_in_batch + comparisonBlockSize - 1) / comparisonBlockSize;
         const dim3 selectionBlockSize = comparisonBlockSize;
 
         candidate_selection_kernel<<<selectionGridSize, selectionBlockSize>>>(
-            total_mappings, total_domains, d_comparisons, d_chosen_candidates, ranges_in_batch, batch_size
+            total_mappings, total_domains, d_comparisons.get(), d_chosen_candidates.get(), ranges_in_batch, batch_size
         );
+        cuda_utils::check(cudaGetLastError(), "Launching CUDA candidate selection");
+        cuda_utils::check(cudaStreamSynchronize(nullptr), "Executing CUDA compression batch");
 
-        cudaFree(d_comparisons); // Free the memory for the current batch of comparisons
         batch_start_range += ranges_in_batch;
     }
 
     // Copy the chosen candidates back to the host and build the final fractal mappings
-    RangeDomainComparison* h_chosen_candidates = new RangeDomainComparison[total_mappings];
-    cudaMemcpy(h_chosen_candidates, d_chosen_candidates, total_mappings * sizeof(RangeDomainComparison), cudaMemcpyDeviceToHost);
+    auto h_chosen_candidates = std::make_unique<RangeDomainComparison[]>(total_mappings);
+    cuda_utils::check(cudaMemcpy(h_chosen_candidates.get(), d_chosen_candidates.get(), chosen_candidates_bytes,
+                                 cudaMemcpyDeviceToHost),
+                      "Copying CUDA chosen candidates to host");
 
     for (int i = 0; i < total_mappings; ++i) {
         int range_x, range_y, domain_x, domain_y;
@@ -513,10 +471,5 @@ void launch_compression_kernel(
 
         h_mappings[i] = FractalMapping(range_x, range_y, domain_x, domain_y, h_chosen_candidates[i].scale, h_chosen_candidates[i].offset, static_cast<TransformationType>(h_chosen_candidates[i].transformation_index));
     }
-
-    cudaFree(d_reduced_pixels);
-    cudaFree(d_chosen_candidates);
-    delete[] h_chosen_candidates;
-
 
 }

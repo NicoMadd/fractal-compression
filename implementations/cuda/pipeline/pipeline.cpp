@@ -6,6 +6,7 @@
 #include <iomanip>
 #include <iostream>
 #include <locale>
+#include <memory>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -51,7 +52,7 @@ void PGMAPipeline::run() {
       file_paths::codebookPathForGeometry(runDir, gbc.range_size(), gbc.domain_size());
 
   time_util::Stopwatch compression_sw;
-  vector<FractalMapping>* fractalMappings = nullptr;
+  std::unique_ptr<vector<FractalMapping>> fractalMappings;
   bool loaded_from_disk = false;
 
   if (!cleanCodebook && fs::exists(codebookPath)) {
@@ -59,7 +60,7 @@ void PGMAPipeline::run() {
       Codebook on_disk;
       on_disk.read(codebookPath);
       if (on_disk.getRangeSize() == gbc.range_size() && on_disk.getDomainSize() == gbc.domain_size()) {
-        fractalMappings = new vector<FractalMapping>(on_disk.getMappings());
+        fractalMappings = std::make_unique<vector<FractalMapping>>(on_disk.getMappings());
         loaded_from_disk = true;
         run_logging::debug("Loaded codebook from " + codebookPath);
       }
@@ -69,7 +70,7 @@ void PGMAPipeline::run() {
   }
 
   if (fractalMappings == nullptr) {
-    fractalMappings = this->compress();
+    fractalMappings.reset(this->compress());
   }
   const double compression_seconds = compression_sw.elapsed_seconds();
 
@@ -80,7 +81,7 @@ void PGMAPipeline::run() {
     if (cbp.has_parent_path()) {
       file_paths::ensureDirectoryExists(cbp.parent_path().string());
     }
-    Codebook codebook(gbc.range_size(), gbc.domain_size(), fractalMappings);
+    Codebook codebook(gbc.range_size(), gbc.domain_size(), fractalMappings.get());
     codebook.save(codebookPath);
     codebook_seconds = codebook_sw.elapsed_seconds();
   }
@@ -97,9 +98,7 @@ void PGMAPipeline::run() {
   cout << "Codebook: " << codebookPath << '\n';
   cout << "Range mappings: " << fractalMappings->size() << '\n';
 
-  const DecompressResult dr = this->decompress(fractalMappings);
-
-  delete fractalMappings;
+  const DecompressResult dr = this->decompress(fractalMappings.get());
 
   compression_baselines::printRunBaselinesAndCompressionRatios(
       this->runDir, codebookPath, this->originalImagePath, this->decompressionIterations, dr.mse, dr.mae, dr.psnr);
