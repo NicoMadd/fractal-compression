@@ -3,6 +3,7 @@
 #include <climits>
 #include <cstddef>
 #include <iostream>
+#include <limits>
 #include <optional>
 #include <string>
 #include <vector>
@@ -50,15 +51,17 @@ bool parsePositiveInt(const char* label, const char* s, int& out) {
 void PipelineParams::printUsage(const char* programPath) {
     std::cerr << "Usage: " << programPath
               << " <image.pgm> <iterations> [<range size> [<domain size>]] [-r <range>] [-d "
-                 "<domain>] [-c] [--debug]\n";
+                 "<domain>] [-m <MiB>] [-c] [--debug]\n";
     std::cerr << "  Default range size is 4 if omitted. Domain defaults to 2× range if omitted.\n";
     std::cerr << "  -r / -d override positional range/domain when given.\n";
+    std::cerr << "  -m, --cuda-memory <MiB>: comparison buffer budget (default: 0, available VRAM).\n";
     std::cerr << "  -c: force codebook rebuild (ignore existing codebook for this range/domain).\n";
 }
 
 std::optional<PipelineParams> PipelineParams::parse(int argc, const char* argv[]) {
     int rangeFlag = 0;
     int domainFlag = 0;
+    int cudaMemoryMiB = 0;
     bool cleanCodebook = false;
     bool debug = false;
     std::vector<std::string> positionals;
@@ -89,6 +92,15 @@ std::optional<PipelineParams> PipelineParams::parse(int argc, const char* argv[]
         } else if (a == "--debug") {
             debug = true;
             i += 1;
+        } else if (a == "-m" || a == "--cuda-memory") {
+            if (i + 1 >= argc) {
+                std::cerr << "Usage: " << a << " requires a budget in MiB.\n";
+                return std::nullopt;
+            }
+            if (!parseNonNegativeInt("CUDA memory budget in MiB", argv[i + 1], cudaMemoryMiB)) {
+                return std::nullopt;
+            }
+            i += 2;
         } else if (a.size() > 1 && a.front() == '-') {
             std::cerr << "Unknown option: " << a << '\n';
             return std::nullopt;
@@ -135,6 +147,14 @@ std::optional<PipelineParams> PipelineParams::parse(int argc, const char* argv[]
 
     params.rangeSize = rangeSize;
     params.domainSize = domainSize;
+
+    constexpr std::size_t bytesPerMiB = 1024 * 1024;
+    const auto memoryMiB = static_cast<std::size_t>(cudaMemoryMiB);
+    if (memoryMiB > std::numeric_limits<std::size_t>::max() / bytesPerMiB) {
+        std::cerr << "CUDA memory budget is too large.\n";
+        return std::nullopt;
+    }
+    params.cuda_user_suggestion_memory_usage = memoryMiB * bytesPerMiB;
 
     return params;
 }

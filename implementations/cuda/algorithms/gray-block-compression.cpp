@@ -19,8 +19,8 @@
 
 using namespace std;
 
-GrayBlockCompression::GrayBlockCompression(int rbd, int dbd, ReductionStrategy *rs)
-    : RBD(rbd), DBD(dbd), reduction_strategy(rs) {}
+GrayBlockCompression::GrayBlockCompression(int rbd, int dbd, ReductionStrategy *rs, size_t cuda_user_suggestion_memory_usage)
+    : RBD(rbd), DBD(dbd), cuda_user_suggestion_memory_usage(cuda_user_suggestion_memory_usage), reduction_strategy(rs) {}
 
 int GrayBlockCompression::range_size() { return this->RBD; }
 
@@ -77,7 +77,8 @@ vector<FractalMapping>* GrayBlockCompression::build_fractal_mappings() {
 
 
   try {
-    launch_compression_kernel(d_pixels, h_mappings->data(), total_mappings, RBD, DBD, image_height, image_width);
+    launch_compression_kernel(d_pixels, h_mappings->data(), total_mappings, RBD, DBD, image_height, image_width,
+                              cuda_user_suggestion_memory_usage);
   } catch (...) {
     cudaFree(d_pixels);
     delete h_mappings;

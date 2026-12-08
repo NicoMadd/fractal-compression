@@ -6,6 +6,8 @@
 #include <cfloat>
 #include <iomanip>
 #include <sstream>
+#include <iostream>
+#include <limits>
 #include <stdexcept>
 #include <string>
 
@@ -39,14 +41,31 @@ struct RangeDomainComparison {
 };
 
 /**
- * 
+ * @brief Returns the amount of memory to be used by the CUDA device in bytes.
  * 
  */
 
-size_t get_free_cuda_memory() {
+size_t get_cuda_memory(size_t user_suggestion) {
+
+    // Get the amount of free and total memory on the CUDA device
     size_t free_mem, total_mem;
-    cudaMemGetInfo(&free_mem, &total_mem);
-    return free_mem;
+    const cudaError_t status = cudaMemGetInfo(&free_mem, &total_mem);
+    if (status != cudaSuccess) {
+        throw std::runtime_error(std::string("Querying available CUDA memory: ") + cudaGetErrorString(status));
+    }
+    if (user_suggestion == 0) {
+        return free_mem;
+    }
+
+    size_t to_be_allocated_mem = min(user_suggestion, free_mem);
+
+    if(to_be_allocated_mem < user_suggestion){
+        std::cerr << "Warning: CUDA memory budget reduced from "
+          << format_allocation_size(user_suggestion) << " to "
+          << format_allocation_size(to_be_allocated_mem) << '\n';
+    }
+
+    return to_be_allocated_mem;
 }
 
 /**
@@ -376,6 +395,7 @@ __global__ void candidate_selection_kernel(
  * @param dbd Domain block dimension.
  * @param image_height Image height.
  * @param image_width Image width.
+ * @param cuda_user_suggestion_memory_usage Comparison buffer budget in bytes, or zero to use available memory.
  */
 void launch_compression_kernel(
         const uint8_t *d_pixels, 
@@ -384,7 +404,8 @@ void launch_compression_kernel(
         int rbd, 
         int dbd, 
         int image_height, 
-        int image_width) {
+        int image_width,
+        size_t cuda_user_suggestion_memory_usage) {
 
     if (total_mappings == 0) {
         return;
@@ -393,6 +414,9 @@ void launch_compression_kernel(
     const int domain_rows = image_height / dbd;
     const int domain_cols = image_width / dbd;
     const int64_t domain_count = static_cast<int64_t>(domain_rows) * domain_cols;
+    if (domain_count <= 0) {
+        throw std::runtime_error("Compression requires at least one complete domain block");
+    }
 
     // Allocate reduced domain blocks
     // Total size is total reduced blocks which is the same as total_mappings
@@ -413,28 +437,27 @@ void launch_compression_kernel(
         throw std::runtime_error("CUDA OOM allocating chosen candidates: " + format_allocation_size(chosen_candidates_bytes));
     }
 
-    const int candidate_capacity = get_free_cuda_memory() / sizeof(RangeDomainComparison);
-   
-    if (domain_count <= 0) {
-        throw std::runtime_error("Compression requires at least one complete domain block");
-    }
-
-    if (domain_count > candidate_capacity / 8) {
-        throw std::runtime_error("Comparison buffer budget cannot hold one complete range");
+    int candidate_capacity;
+    try {
+        constexpr size_t max_launch_candidates = std::numeric_limits<int>::max() - (comparisonBlockSize - 1);
+        const size_t budget = get_cuda_memory(cuda_user_suggestion_memory_usage);
+        candidate_capacity = static_cast<int>(min(budget / sizeof(RangeDomainComparison), max_launch_candidates));
+        if (domain_count > candidate_capacity / 8) {
+            throw std::runtime_error("Comparison buffer budget cannot hold one complete range");
+        }
+    } catch (...) {
+        cudaFree(d_chosen_candidates);
+        cudaFree(d_reduced_pixels);
+        throw;
     }
 
     const int total_domains = static_cast<int>(domain_count);
     const int candidates_per_range = total_domains * 8;
     const int ranges_per_batch = candidate_capacity / candidates_per_range;
 
-
-
-
     // One thread computes one pixel of the reduced domain. Since the reduced
     // domain has the range block's dimensions, use one thread per range pixel.
     dim3 domainReductionBlockSize(rbd, rbd);   
-    
-    // TODO: Make it memory efficient by processing it in batches instead of all at once. This will require a more complex kernel design.
 
     // One block handles one domain; cover all domains in the image.
     dim3 domainReductionGridSize(domain_cols, domain_rows);

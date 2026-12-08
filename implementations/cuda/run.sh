@@ -21,6 +21,7 @@ Build options:
 Pipeline options:
   -r <size>           Override the range size (default: 4).
   -d <size>           Override the domain size (default: twice the range size).
+  -m, --cuda-memory <MiB>  Comparison buffer budget (default: 0, available VRAM).
   -c                  Rebuild the codebook.
   --debug             Enable verbose output.
 EOF
@@ -55,6 +56,14 @@ while [[ $# -gt 0 ]]; do
         exit 2
       fi
       CUDA_ARCH="$2"
+      shift
+      ;;
+    -m|--cuda-memory)
+      if [[ -z "${2:-}" ]]; then
+        echo "Usage: $1 requires a budget in MiB." >&2
+        exit 2
+      fi
+      pass_args+=("$1" "$2")
       shift
       ;;
     *) pass_args+=("$1") ;;

@@ -32,7 +32,7 @@ int main(int argc, const char *argv[]) {
     cout << "Process output directory: " << runDir << '\n';
 
     GrayBlockCompression gbc(params.rangeSize, params.domainSize,
-                             new MeanReductionStrategy());
+                             new MeanReductionStrategy(), params.cuda_user_suggestion_memory_usage);
 
     PGMAPipeline pipeline(metadata, gbc, runDir, params.iterations,
                           params.cleanCodebook, params.imagePath);

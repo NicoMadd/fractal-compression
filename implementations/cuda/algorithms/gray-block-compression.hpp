@@ -16,7 +16,7 @@ using namespace std;
 
 class GrayBlockCompression {
   public:
-    GrayBlockCompression(int rbd, int dbd, ReductionStrategy* rs);
+    GrayBlockCompression(int rbd, int dbd, ReductionStrategy* rs, size_t cuda_user_suggestion_memory_usage = 0);
     vector<FractalMapping>* compress(PGMAImageMetadata metadata);
     int range_size();
     int domain_size();
@@ -28,6 +28,8 @@ class GrayBlockCompression {
 
     // DOMAIN BLOCK DIMENSION
     int DBD;
+
+    size_t cuda_user_suggestion_memory_usage;
 
     int image_width;
     int image_height;
