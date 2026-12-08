@@ -309,11 +309,11 @@ __global__ void domain_reduction_kernel(const uint8_t* d_pixels, uint8_t* d_redu
 
     // Divide by the number of source pixels and convert the mean to a gray value.
     const int samples = reduction_ratio * reduction_ratio;
-    const uint8_t reduced_value = static_cast<uint8_t>(sum / samples);
+    const float reduced_value = sum / samples;
 
     // Place this value after all previous domains and at this thread's row-major position.
     const int output_index = domain_index * rdb * rdb + reduced_row * rdb + reduced_col;
-    d_reduced_pixels[output_index] = reduced_value;
+    d_reduced_pixels[output_index] = static_cast<uint8_t>(reduced_value);
 
 }
 
@@ -327,13 +327,9 @@ __global__ void candidate_selection_kernel(
     RangeDomainComparison* d_comparisons, 
     RangeDomainComparison* d_chosen_candidates, 
     const int distinct_ranges_in_batch,
-
     const int batch_size) {
 
-
     int range_index = blockIdx.x * blockDim.x + threadIdx.x;
-
-
 
     if (range_index >= distinct_ranges_in_batch || range_index >= total_mappings) {
         return; // Out of bounds, exit the kernel.
@@ -341,7 +337,6 @@ __global__ void candidate_selection_kernel(
 
     int domains_per_range = total_domains * 8; // 8 transformations per domain
     int start_candidate_index = range_index * domains_per_range;
-
 
     RangeDomainComparison best_candidate = d_comparisons[start_candidate_index];
 
@@ -351,7 +346,6 @@ __global__ void candidate_selection_kernel(
             break; // Out of bounds for this batch
         }
         RangeDomainComparison current_candidate = d_comparisons[candidate_index];
-
 
         if (current_candidate.error < best_candidate.error) {
             best_candidate = current_candidate;

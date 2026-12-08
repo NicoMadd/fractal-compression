@@ -27,7 +27,7 @@ __global__ void decompression_kernel(
             sum += d_img[(fm.domain_x + pixelX * ratio + i) * width + fm.domain_y + pixelY * ratio + j];
         }
     }
-    float avg = sum / (ratio * ratio);
+    float avg = static_cast<uint8_t>(sum / (ratio * ratio));
 
 
    
