@@ -1,0 +1,5 @@
+*.exe
+main
+.cuda-build-config
+# Object files from run.sh (miniz, nvcc .cu)
+*.o

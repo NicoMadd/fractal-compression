@@ -7,16 +7,31 @@ and this project aims to follow [Semantic Versioning](https://semver.org/spec/v2
 
 ## [Unreleased]
 
+### Added
+
+- **CUDA decompression kernel:** **`decompression_kernel`** in **`decompressor_cuda.cu`** — one block per mapping, mean domain reduction, inverse geometric transform, affine **s/o**, write range tile (matches C++ **`Decompressor::apply`**).
+- **CUDA `run.sh`:** compile **`.cu`** with **`nvcc`**, link **`libcudart`**; ignore **`*.o`** in **`implementations/cuda/.gitignore`**.
+- **CUDA fractal compression** reduces domains and compares all eight transformations on the GPU. It processes batches of complete ranges and keeps one minimum-error mapping per range.
+- **CUDA memory budgeting** adds `-m <MiB>` and `--cuda-memory <MiB>` for the temporary comparison buffer. Omitting the option or passing `0` uses the detected free VRAM as the budget. A request above available memory is reduced with a warning.
+
 ### Changed
 
+- **CUDA `run.sh`** detects GPU compute capability and selects a target supported by `nvcc`. Use `--cuda-arch` to override the target.
 - **C++ `run.sh`:** unified **`COMMON_FLAGS`** (**`-std=c++17`**, **`-Werror`**, **`-Wall`**, **`-Wextra`**, **`-Wno-deprecated-declarations`**); platform defines — **`-D_LIBCPP_REMOVE_TRANSITIVE_INCLUDES`** (macOS/Clang) or **`-D_GLIBCXX_RELEASE`** (Linux/GCC); **`--release`** selects **`-O3`**, default dev build uses **`-O0 -g`**; output binary **`main`** (was **`main.exe`**); incremental compile and run messages updated accordingly.
 - **C++ `PGMAImageMetadata`:** member declaration order **`width`** before **`height`** so constructor init list matches **`-Wreorder-ctor`**.
 - **C++ `GrayBlockCompression::build_fractal_mappings`:** drop unused lambda captures (**`step`**, **`done`**, **`total_ranges`**) for **`-Wunused-lambda-capture`**.
 - **C++ third-party `stb_image_write.h`:** **`stbi__write_context s{}`** instead of **`{ 0 }`** for **`-Wmissing-field-initializers`** under **`-Wextra`**.
 - **C++ `.gitignore`:** ignore built **`main`** executable.
 
+### Removed
+
+- **CUDA CLI** drops the CPU thread-count options `-p` and `-P`.
+
 ### Fixed
 
+- **CUDA reconstruction** uses the same row and column order as C++. The decompressor averages a `ratio × ratio` domain window and truncates the result to an 8-bit level before applying `s` and `o`. Rebuild CUDA codebooks generated with swapped coordinates using `-c`.
+- **CUDA geometry validation** counts complete ranges, requires image dimensions that are multiples of the range size, and limits the range side to 32 pixels for the current kernel launch layout.
+- **CUDA error handling** reports allocation, transfer, launch, and synchronization failures and releases buffers on failure. Out-of-memory errors include the requested allocation size in a readable unit.
 - **C++ build (Linux / strict Clang):** **`run.sh`** flags and small source/third-party tweaks so **`g++`** with **`-Werror -Wall -Wextra`** compiles cleanly on macOS and Linux.
 
 ## [0.6.0] - 2026-04-23 — C++ PGMA pipeline (`feature/6-cpp-implementation`)
