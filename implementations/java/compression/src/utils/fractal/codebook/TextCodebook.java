@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import implementations.java.compression.src.utils.files.readers.SequenceInput;
+import implementations.java.compression.src.utils.files.readers.SequenceReader;
 import implementations.java.compression.src.utils.files.writers.SequenceOutput;
 import implementations.java.compression.src.utils.files.writers.SequenceWriter;
 import implementations.java.compression.src.utils.fractal.mapping.FractalMapping;
@@ -31,6 +32,10 @@ public class TextCodebook extends Codebook {
 
     protected SequenceOutput createSequenceOutput(String path) throws IOException {
         return new SequenceWriter(path);
+    }
+
+    protected SequenceInput createSequenceInput(String path) throws IOException {
+        return new SequenceReader(path);
     }
 
     protected void deserialize(SequenceInput sr) throws IOException {

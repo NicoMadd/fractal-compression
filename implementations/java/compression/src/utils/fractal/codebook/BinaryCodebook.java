@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 
+import implementations.java.compression.src.utils.files.readers.BinarySequenceReader;
 import implementations.java.compression.src.utils.files.readers.SequenceInput;
 import implementations.java.compression.src.utils.files.writers.BinarySequenceWriter;
 import implementations.java.compression.src.utils.files.writers.SequenceOutput;
@@ -27,6 +28,10 @@ public class BinaryCodebook extends Codebook {
         super(path);
     }
 
+    protected SequenceInput createSequenceInput(String path) throws IOException {
+        return new BinarySequenceReader(path);
+    }
+
     protected void deserialize(SequenceInput sr) throws IOException {
 
         // Read first two bytes. Should be magic number
@@ -37,7 +42,6 @@ public class BinaryCodebook extends Codebook {
                     "Magic number of image is not correct. Expected " + MAGIC_NUMBER + "but was: " + magicNumber);
         }
 
-        sr.space();
         this.rangeSize = sr.readInt();
         this.domainSize = sr.readInt();
         int totalRows = sr.readInt();

@@ -6,7 +6,6 @@ import java.nio.file.Path;
 import java.util.List;
 
 import implementations.java.compression.src.utils.files.readers.SequenceInput;
-import implementations.java.compression.src.utils.files.readers.SequenceReader;
 import implementations.java.compression.src.utils.files.writers.SequenceOutput;
 import implementations.java.compression.src.utils.fractal.mapping.FractalMapping;
 import implementations.java.compression.src.utils.fractal.transformation.TransformationType;
@@ -33,6 +32,8 @@ public abstract class Codebook {
         this.mappings = mappings;
     }
 
+    protected abstract SequenceInput createSequenceInput(String path) throws IOException;
+
     /**
      * This constructor initializes the Codebook based on a path
      * on where to look for the codebook serialized file.
@@ -42,7 +43,7 @@ public abstract class Codebook {
 
     public Codebook(String path) {
         this.mappings = List.of();
-        try (SequenceInput sr = new SequenceReader(path)) {
+        try (SequenceInput sr = createSequenceInput(path)) {
             deserialize(sr);
         } catch (Exception e) {
             System.out.println("Error deserializing codebook: " + e.getMessage());
