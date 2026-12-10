@@ -29,6 +29,10 @@ public class TextCodebook extends Codebook {
         super(path);
     }
 
+    protected SequenceOutput createSequenceOutput(String path) throws IOException {
+        return new SequenceWriter(path);
+    }
+
     protected void deserialize(SequenceInput sr) throws IOException {
 
         // Read first two bytes. Should be magic number

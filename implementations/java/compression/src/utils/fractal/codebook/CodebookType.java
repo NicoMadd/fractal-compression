@@ -21,16 +21,16 @@ public enum CodebookType {
     public Codebook build(String string) {
         return switch (this) {
             case TEXT -> new TextCodebook(string);
+            case BINARY -> new BinaryCodebook(string);
             default -> throw new IllegalArgumentException("Unsupported codebook type: " + this);
-            // case BINARY -> new BinaryCodebook(string);
         };
     }
 
     public Codebook build(int rangeSize, int domainSize, List<FractalMapping> mappings) {
         return switch (this) {
             case TEXT -> new TextCodebook(rangeSize, domainSize, mappings);
+            case BINARY -> new BinaryCodebook(rangeSize, domainSize, mappings);
             default -> throw new IllegalArgumentException("Unsupported codebook type: " + this);
-            // case BINARY -> new BinaryCodebook(rangeSize, domainSize, mappings);
         };
     }
 

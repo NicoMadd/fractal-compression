@@ -8,7 +8,6 @@ import java.util.List;
 import implementations.java.compression.src.utils.files.readers.SequenceInput;
 import implementations.java.compression.src.utils.files.readers.SequenceReader;
 import implementations.java.compression.src.utils.files.writers.SequenceOutput;
-import implementations.java.compression.src.utils.files.writers.SequenceWriter;
 import implementations.java.compression.src.utils.fractal.mapping.FractalMapping;
 import implementations.java.compression.src.utils.fractal.transformation.TransformationType;
 
@@ -88,6 +87,8 @@ public abstract class Codebook {
 
     protected abstract TransformationType parseTransformation(SequenceInput sr) throws IOException;
 
+    protected abstract SequenceOutput createSequenceOutput(String path) throws IOException;
+
     /**
      * Serializes the Codebook into a file.
      * 
@@ -101,7 +102,7 @@ public abstract class Codebook {
             Files.createDirectories(parent);
         }
 
-        try (SequenceOutput sw = new SequenceWriter(path)) {
+        try (SequenceOutput sw = createSequenceOutput(path)) {
             serialize(sw);
         } catch (IOException e) {
             throw new RuntimeException(e);
