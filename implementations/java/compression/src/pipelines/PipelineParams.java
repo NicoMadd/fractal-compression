@@ -9,11 +9,12 @@ import implementations.java.compression.src.utils.files.FileUtils;
 import implementations.java.compression.src.utils.fractal.block.reductions.BicubicReductionStrategy;
 import implementations.java.compression.src.utils.fractal.block.reductions.MeanReductionStrategy;
 import implementations.java.compression.src.utils.fractal.block.reductions.ReductionStrategy;
+import implementations.java.compression.src.utils.fractal.codebook.CodebookType;
 
 public record PipelineParams(String imagePath, int iterations, Path runDir, int rangeSize, int domainSize,
         boolean cleanCodebook, ReductionStrategy reductionStrategy, int compressionParallelism,
         int decompressionParallelism, boolean skipIterationSaves, boolean skipCompression,
-        boolean skipDecompression, boolean debug) {
+        boolean skipDecompression, CodebookType codebookType, boolean debug) {
 
     public static Optional<PipelineParams> parse(String[] args) {
         Integer rangeFlag = null;
@@ -27,6 +28,8 @@ public record PipelineParams(String imagePath, int iterations, Path runDir, int 
         boolean debug = false;
         boolean sawMr = false;
         boolean sawBr = false;
+        boolean sawTC = false;
+        boolean sawBC = false;
 
         List<String> positionals = new ArrayList<>();
         for (int i = 0; i < args.length;) {
@@ -116,6 +119,12 @@ public record PipelineParams(String imagePath, int iterations, Path runDir, int 
             } else if ("--br".equals(a)) {
                 sawBr = true;
                 i += 1;
+            } else if ("--tc".equals(a)) {
+                sawTC = true;
+                i += 1;
+            } else if ("--bc".equals(a)) {
+                sawBC = true;
+                i += 1;
             } else {
                 positionals.add(a);
                 i += 1;
@@ -124,6 +133,11 @@ public record PipelineParams(String imagePath, int iterations, Path runDir, int 
 
         if (sawMr && sawBr) {
             System.out.println("Cannot specify both --mr and --br.");
+            return Optional.empty();
+        }
+
+        if (sawTC && sawBC) {
+            System.out.println("Cannot specify both --tc and --bc.");
             return Optional.empty();
         }
 
@@ -212,11 +226,13 @@ public record PipelineParams(String imagePath, int iterations, Path runDir, int 
             decompressionParallelism = 1;
         }
 
+        CodebookType codebookType = sawTC ? CodebookType.TEXT : CodebookType.BINARY;
+
         Path runDir = FileUtils.PROCESSES_ROOT.resolve(FileUtils.runFolderName(imagePath));
 
         return Optional.of(new PipelineParams(imagePath, iterations, runDir, rangeSize, domainSize, cleanCodebook,
                 reductionStrategy, compressionParallelism, decompressionParallelism, omitIterationPgms, skipCompression,
-                skipDecompression, debug));
+                skipDecompression, codebookType, debug));
     }
 
 }

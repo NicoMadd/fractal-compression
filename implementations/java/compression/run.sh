@@ -16,6 +16,7 @@ usage() {
   echo "  --no-iter-save skips per-iteration PGM writes; errors printed once from final frame (faster)."
   echo "  --skip-compression (-sc) loads codebook only (must exist; do not use with -c). --skip-decompression (-sd) encodes only; no decode / reconstruction metrics."
   echo "  --mr mean domain reduction (default); --br bicubic domain reduction. Not both."
+  echo "  --tc textual codebook; --bc binary codebook. Not both."
   echo "  --debug verbose phase/progress logs; default is summary-only on stdout."
   echo "  After --, remaining args are passed to Main as well."
   echo "Example: $0 baboon"

@@ -1,4 +1,4 @@
-package implementations.java.compression.src.utils.fractal.mapping;
+package implementations.java.compression.src.utils.fractal.codebook;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -7,26 +7,15 @@ import java.util.ArrayList;
 import java.util.List;
 
 import implementations.java.compression.src.utils.files.readers.SequenceInput;
-import implementations.java.compression.src.utils.files.readers.SequenceReader;
 import implementations.java.compression.src.utils.files.writers.SequenceOutput;
 import implementations.java.compression.src.utils.files.writers.SequenceWriter;
+import implementations.java.compression.src.utils.fractal.mapping.FractalMapping;
 import implementations.java.compression.src.utils.fractal.transformation.TransformationType;
 
-public class Codebook {
+public class TextCodebook extends Codebook {
 
-    /** Subfolder under each stem’s {@code processes/java/<stem>/} where {@code codebook_r{r}_d{d}.fc} files live. */
-    public static final String CODEBOOKS_SUBDIR = "codebooks";
-
-    private int rangeSize;
-    private int domainSize;
-    private List<FractalMapping> mappings;
-
-    private String MAGIC_NUMBER = "FC";
-
-    public Codebook(int rangeSize, int domainSize, List<FractalMapping> mappings) {
-        this.rangeSize = rangeSize;
-        this.domainSize = domainSize;
-        this.mappings = mappings;
+    public TextCodebook(int rangeSize, int domainSize, List<FractalMapping> mappings) {
+        super(CodebookType.TEXT, rangeSize, domainSize, mappings);
     }
 
     /**
@@ -36,39 +25,11 @@ public class Codebook {
      * @param path Path to codebook file
      */
 
-    public Codebook(String path) {
-        this.mappings = List.of();
-        try (SequenceInput sr = new SequenceReader(path)) {
-            deserialize(sr);
-        } catch (Exception e) {
-            System.out.println("Error deserializing codebook: " + e.getMessage());
-            throw new RuntimeException(e);
-        }
+    public TextCodebook(String path) {
+        super(path);
     }
 
-    public List<FractalMapping> getMappings() {
-        return this.mappings;
-    }
-
-    /** Range block edge length stored in the file header. */
-    public int rangeSize() {
-        return rangeSize;
-    }
-
-    /** Domain block edge length stored in the file header. */
-    public int domainSize() {
-        return domainSize;
-    }
-
-    /**
-     * Canonical on-disk path for this range/domain geometry under a stem’s {@code processes/java/<stem>/} folder
-     * ({@link #CODEBOOKS_SUBDIR} subdirectory).
-     */
-    public static Path pathForGeometry(Path runDir, int rangeSize, int domainSize) {
-        return runDir.resolve(CODEBOOKS_SUBDIR).resolve(String.format("codebook_r%d_d%d.fc", rangeSize, domainSize));
-    }
-
-    private void deserialize(SequenceInput sr) throws IOException {
+    protected void deserialize(SequenceInput sr) throws IOException {
 
         // Read first two bytes. Should be magic number
         String magicNumber = sr.readString(2);
@@ -100,7 +61,7 @@ public class Codebook {
      * @return
      * @throws IOException
      */
-    private FractalMapping readMapping(SequenceInput sr) throws IOException {
+    protected FractalMapping readMapping(SequenceInput sr) throws IOException {
         int rangeX = sr.readInt();
         int rangeY = sr.readInt();
         int domainX = sr.readInt();
@@ -113,7 +74,7 @@ public class Codebook {
         return new FractalMapping(rangeX, rangeY, domainX, domainY, s, o, t);
     }
 
-    private TransformationType parseTransformation(SequenceInput sr) throws IOException {
+    protected TransformationType parseTransformation(SequenceInput sr) throws IOException {
         int ordinal = sr.readInt();
         return TransformationType.values()[ordinal];
     }
@@ -139,7 +100,7 @@ public class Codebook {
 
     }
 
-    private void serialize(SequenceOutput sw) throws IOException {
+    protected void serialize(SequenceOutput sw) throws IOException {
 
         serializeMetadata(sw);
 
@@ -165,7 +126,7 @@ public class Codebook {
 
     }
 
-    private void serializeMetadata(SequenceOutput sw) throws IOException {
+    protected void serializeMetadata(SequenceOutput sw) throws IOException {
         // Write the MAGIC_NUMBER
         sw.write(MAGIC_NUMBER);
 

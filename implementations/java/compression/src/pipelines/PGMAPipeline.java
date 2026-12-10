@@ -22,7 +22,7 @@ import implementations.java.compression.src.pipelines.concurrent.Decompressor;
 import implementations.java.compression.src.utils.baselines.CompressionBaselines;
 import implementations.java.compression.src.utils.errors.ErrorUtils;
 import implementations.java.compression.src.utils.files.FileUtils;
-import implementations.java.compression.src.utils.fractal.mapping.Codebook;
+import implementations.java.compression.src.utils.fractal.codebook.Codebook;
 import implementations.java.compression.src.utils.fractal.mapping.FractalMapping;
 import implementations.java.compression.src.utils.image.pgm.PGMAImageMetadata;
 import implementations.java.compression.src.utils.image.pgm.PGMAUtils;
@@ -32,7 +32,9 @@ import implementations.java.compression.src.utils.matrix.MatrixUtils;
 
 public class PGMAPipeline extends Pipeline {
 
-    /** Human-readable duration for stdout (avoids long fractional second strings). */
+    /**
+     * Human-readable duration for stdout (avoids long fractional second strings).
+     */
     private static String fmtMs(double seconds) {
         return String.format(Locale.US, "%.2f ms", seconds * 1000.0);
     }
@@ -78,7 +80,8 @@ public class PGMAPipeline extends Pipeline {
 
         long t0 = System.nanoTime();
 
-        Path codebookPath = Codebook.pathForGeometry(runDir, params.rangeSize(), params.domainSize());
+        Path codebookPath = Codebook.pathForGeometry(runDir, params.codebookType(), params.rangeSize(),
+                params.domainSize());
 
         List<FractalMapping> mappings = null;
 
@@ -89,7 +92,8 @@ public class PGMAPipeline extends Pipeline {
                         "Missing codebook for --skip-compression: " + codebookPath
                                 + " (run without the flag to build).");
             }
-            Codebook loaded = new Codebook(codebookPath.toString());
+            // Codebook loaded = new Codebook(codebookPath.toString());
+            Codebook loaded = params.codebookType().build(codebookPath.toString());
             if (loaded.rangeSize() != params.rangeSize() || loaded.domainSize() != params.domainSize()) {
                 throw new IllegalStateException("On-disk codebook range/domain does not match this run's -r/-d.");
             }
@@ -99,7 +103,7 @@ public class PGMAPipeline extends Pipeline {
             RunLogging.debug("Looking for codebook at " + codebookPath);
 
             if (!params.cleanCodebook() && Files.exists(codebookPath)) {
-                Codebook loaded = new Codebook(codebookPath.toString());
+                Codebook loaded = params.codebookType().build(codebookPath.toString());
                 if (loaded.rangeSize() == params.rangeSize() && loaded.domainSize() == params.domainSize()) {
                     RunLogging.debug("Reading codebook from " + codebookPath);
                     mappings = loaded.getMappings();
@@ -111,7 +115,7 @@ public class PGMAPipeline extends Pipeline {
             if (mappings == null) {
                 RunLogging.debug("Processing codebook");
                 mappings = this.gbc.compress(metadata);
-                Codebook cb = new Codebook(params.rangeSize(), params.domainSize(), mappings);
+                Codebook cb = params.codebookType().build(params.rangeSize(), params.domainSize(), mappings);
                 cb.save(codebookPath.toString());
                 RunLogging.debug("Codebook saved to " + codebookPath);
             }
@@ -269,7 +273,8 @@ public class PGMAPipeline extends Pipeline {
 
             if (RunLogging.isDebug()) {
                 System.out.println(
-                        "Decompression took: " + fmtMs(decompressionSeconds) + " (decode " + fmtMs(decompressionDecodeSeconds)
+                        "Decompression took: " + fmtMs(decompressionSeconds) + " (decode "
+                                + fmtMs(decompressionDecodeSeconds)
                                 + ", save " + fmtMs(decompressionSaveSeconds) + ", metrics+sample "
                                 + fmtMs(decompressionSnapshotMetricsSeconds) + ")");
                 System.out.println(
