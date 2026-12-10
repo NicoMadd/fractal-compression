@@ -13,8 +13,8 @@ import implementations.java.compression.src.utils.fractal.transformation.Transfo
 public abstract class Codebook {
 
     /**
-     * Subfolder under each stem’s {@code processes/java/<stem>/} where
-     * {@code codebook_r{r}_d{d}.fc} files live.
+     * Subfolder under each stem’s {@code processes/java/<stem>/} for
+     * geometry-specific binary {@code .bfc} and text {@code .fc} codebooks.
      */
     public static final String CODEBOOKS_SUBDIR = "codebooks";
 

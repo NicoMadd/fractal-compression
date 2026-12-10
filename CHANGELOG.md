@@ -16,6 +16,7 @@ and this project aims to follow [Semantic Versioning](https://semver.org/spec/v2
 
 ### Changed
 
+- **Java** uses binary `.bfc` codebooks by default. Use `--tc` in `run.sh` to save or load a text `.fc` codebook.
 - **CUDA `run.sh`** detects GPU compute capability and selects a target supported by `nvcc`. Use `--cuda-arch` to override the target.
 - **C++ `run.sh`:** unified **`COMMON_FLAGS`** (**`-std=c++17`**, **`-Werror`**, **`-Wall`**, **`-Wextra`**, **`-Wno-deprecated-declarations`**); platform defines — **`-D_LIBCPP_REMOVE_TRANSITIVE_INCLUDES`** (macOS/Clang) or **`-D_GLIBCXX_RELEASE`** (Linux/GCC); **`--release`** selects **`-O3`**, default dev build uses **`-O0 -g`**; output binary **`main`** (was **`main.exe`**); incremental compile and run messages updated accordingly.
 - **C++ `PGMAImageMetadata`:** member declaration order **`width`** before **`height`** so constructor init list matches **`-Wreorder-ctor`**.

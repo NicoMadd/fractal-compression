@@ -154,7 +154,7 @@ public record PipelineParams(String imagePath, int iterations, Path runDir, int 
 
         if (positionals.size() < 2) {
             System.out.println(
-                    "Usage: <image path> <iterations> [<range size> [<domain size>]] [-r <range>] [-d <domain>] [-p <threads>] [-P <threads>] [-c] [--no-iter-save] [--skip-compression | -sc] [--skip-decompression | -sd] [--mr | --br] [--debug]");
+                    "Usage: <image path> <iterations> [<range size> [<domain size>]] [-r <range>] [-d <domain>] [-p <threads>] [-P <threads>] [-c] [--no-iter-save] [--skip-compression | -sc] [--skip-decompression | -sd] [--mr | --br] [--tc | --bc] [--debug]");
             System.out.println(
                     "  Default range size is 4 if omitted. Domain defaults to 2x range if omitted. Compression thread count defaults to availableProcessors if -p omitted; decompression defaults to the compression count if -P omitted. Domain reduction defaults to mean; --mr is mean, --br is bicubic.");
             System.out.println(
@@ -162,7 +162,11 @@ public record PipelineParams(String imagePath, int iterations, Path runDir, int 
             System.out.println(
                     "  --debug prints phase and progress logs; without it only a final summary is printed.");
             System.out.println(
-                    "  --skip-compression / -sc loads codebooks/codebook_r{r}_d{d}.fc only (must exist; implies no -c). --skip-decompression / -sd runs encode only; MSE/MAE/PSNR and reconstruction PNG are omitted in the manifest.");
+                    "  --bc uses binary codebooks (.bfc, default). --tc uses text codebooks (.fc). Choose at most one.");
+            System.out.println(
+                    "  --skip-compression / -sc loads an existing codebook in the selected format. Use -c only when compression is enabled.");
+            System.out.println(
+                    "  --skip-decompression / -sd runs compression only and omits reconstruction metrics.");
             return Optional.empty();
         }
 

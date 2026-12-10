@@ -37,6 +37,8 @@ bash implementations/java/compression/run.sh lena -i 3 -r 16 -d 32
 
 The script compiles the sources and looks for exactly one filename starting with `lena` in `data/images/pgma/`. To select a different subfolder of `data/images/`, pass its name before the image prefix. Use `-i` to set the iteration count. Java defaults to 25 iterations, range size 4, and domain size 8. Arguments after `--` are forwarded to `Main`.
 
+Java uses binary codebooks (`.bfc`) by default. Add `--tc` to save or load text codebooks (`.fc`), or `--bc` to select binary explicitly. Use `--skip-compression` to reconstruct from an existing codebook in the selected format.
+
 ### C++
 
 Use a C11 and C++17 toolchain that provides `gcc` and `g++` on `PATH`.
@@ -77,6 +79,6 @@ The script builds `implementations/cuda/main` and takes the image path followed 
 
 ### Outputs
 
-The examples write to `processes/java/lena.ascii/`, `processes/cpp/lena.ascii/`, or `processes/cuda/lena.ascii/`. Each run directory contains `original.pgm`, `codebooks/codebook_r16_d32.fc`, and reconstructed frames such as `iterations/iter_3.pgm` alongside `iterations/benchmark.csv`. Rerunning decompression for the same image replaces the contents of its `iterations/` directory.
+The examples write to `processes/java/lena.ascii/`, `processes/cpp/lena.ascii/`, or `processes/cuda/lena.ascii/`. The codebook is saved as `codebooks/codebook_r16_d32.bfc` in the Java example and `codebooks/codebook_r16_d32.fc` in C++ and CUDA. Each run directory contains `original.pgm` and reconstructed frames such as `iterations/iter_3.pgm` alongside `iterations/benchmark.csv`. Rerunning decompression for the same image replaces the contents of its `iterations/` directory.
 
 C++ and CUDA also save `final.pgm`. Java writes `run_manifest.json` and appends a run record to `benchmarks/registry.jsonl`.

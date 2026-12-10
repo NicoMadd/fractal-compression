@@ -8,15 +8,16 @@ REPO_ROOT="$(cd "$SCRIPT_DIR/../../.." && pwd)"
 IMAGES_ROOT="${REPO_ROOT}/data/images"
 
 usage() {
-  echo "Usage: $0 [[<image type>] <image name>] [-i iterations] [-r range] [-d domain] [-p threads] [-P decode-threads] [-c] [--no-iter-save] [--skip-compression|-sc] [--skip-decompression|-sd] [--mr|--br] [--debug] [-- <java-args>...]"
+  echo "Usage: $0 [[<image type>] <image name>] [-i iterations] [-r range] [-d domain] [-p threads] [-P decode-threads] [-c] [--no-iter-save] [--skip-compression|-sc] [--skip-decompression|-sd] [--mr|--br] [--tc|--bc] [--debug] [-- <java-args>...]"
   echo "  image type: subdirectory under data/images (default: pgma)"
   echo "  image name: stem or prefix; must match exactly one file under the type folder"
   echo "  Defaults: iterations=25, range=4, domain=8; compression -p defaults to availableProcessors; -P (decode) defaults to same as -p"
-  echo "  -i, -r, -d, -p, -P override defaults (any order before --). -c forces codebook rebuild (see codebooks/codebook_r{r}_d{d}.fc)."
+  echo "  -i, -r, -d, -p, -P override defaults (any order before --). -c rebuilds the codebook in the selected format."
   echo "  --no-iter-save skips per-iteration PGM writes; errors printed once from final frame (faster)."
-  echo "  --skip-compression (-sc) loads codebook only (must exist; do not use with -c). --skip-decompression (-sd) encodes only; no decode / reconstruction metrics."
+  echo "  --skip-compression (-sc) loads an existing codebook in the selected format. Use -c only when compression is enabled."
+  echo "  --skip-decompression (-sd) runs compression only and omits reconstruction metrics."
   echo "  --mr mean domain reduction (default); --br bicubic domain reduction. Not both."
-  echo "  --tc textual codebook; --bc binary codebook. Not both."
+  echo "  --bc uses binary codebooks (.bfc, default). --tc uses text codebooks (.fc). Choose at most one."
   echo "  --debug verbose phase/progress logs; default is summary-only on stdout."
   echo "  After --, remaining args are passed to Main as well."
   echo "Example: $0 baboon"
@@ -104,6 +105,9 @@ while [ "$i" -lt "$n" ]; do
     --br)
       if [ -n "$REDUCTION_FLAG" ] && [ "$REDUCTION_FLAG" != "--br" ]; then echo "$0: use only one of --mr or --br"; exit 1; fi
       REDUCTION_FLAG="--br"
+      ;;
+    --tc|--bc)
+      JAVA_OPTS+=("$a")
       ;;
     --debug)
       DEBUG=1
