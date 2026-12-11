@@ -16,7 +16,7 @@
 
 using namespace std;
 
-void Codebook::deserialize(SequenceReader& in) {
+void TextCodebook::deserialize(SequenceReader& in) {
     vector<char> mag = in.read(2);
     string magic(mag.begin(), mag.end());
     if (magic != "FC") {
@@ -38,7 +38,7 @@ void Codebook::deserialize(SequenceReader& in) {
         const float s = in.readNextFloat();
         const float o = in.readNextFloat();
         const int tord = in.readNextInt();
-        if (tord < 0 || tord >= Codebook::kTransformationTypeCount) {
+        if (tord < 0 || tord >= kTransformationTypeCount) {
             throw runtime_error("invalid transformation ordinal in codebook");
         }
         const auto t = static_cast<TransformationType>(tord);
@@ -47,7 +47,7 @@ void Codebook::deserialize(SequenceReader& in) {
     mappings = std::move(loaded);
 }
 
-void Codebook::serialize(SequenceOutput& so){
+void TextCodebook::serialize(SequenceOutput& so){
 
     so.write("FC");
     so.space();

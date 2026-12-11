@@ -11,7 +11,6 @@ using namespace std;
 
 class Codebook {
 
-    static constexpr int kTransformationTypeCount = 8;
 
     public:
         Codebook();
@@ -24,24 +23,34 @@ class Codebook {
         void save(string path);
         void read(string path);
 
-    private:
+    protected:
         int rangeSize;
         int domainSize;
         vector<FractalMapping> mappings;
 
+        int kTransformationTypeCount = 8;
+
+
         virtual void serialize(SequenceOutput& out) = 0;
         virtual void deserialize(SequenceReader& in) = 0;
+
 };
 
 
 class TextCodebook : public Codebook {
     public:
-        TextCodebook();
-        TextCodebook(int rangeSize, int domainSize, vector<FractalMapping>* mappings);
+        using Codebook::Codebook;
+    
+    protected:
+        void serialize(SequenceOutput& out) override;
+        void deserialize(SequenceReader& in) override;
+    
 };
 
 class BinaryCodebook : public Codebook {
     public:
-        BinaryCodebook();
-        BinaryCodebook(int rangeSize, int domainSize, vector<FractalMapping>* mappings);
+        using Codebook::Codebook;
+    protected:
+        void serialize(SequenceOutput& out) override;
+        void deserialize(SequenceReader& in) override;
 };

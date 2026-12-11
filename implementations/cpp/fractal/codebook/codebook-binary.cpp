@@ -15,7 +15,7 @@
 
 using namespace std;
 
-void Codebook::deserialize(SequenceReader& in) {
+void BinaryCodebook::deserialize(SequenceReader& in) {
     vector<char> mag = in.read(2);
     string magic(mag.begin(), mag.end());
     if (magic != "FC") {
@@ -46,7 +46,7 @@ void Codebook::deserialize(SequenceReader& in) {
     mappings = std::move(loaded);
 }
 
-void Codebook::serialize(SequenceOutput& so){
+void BinaryCodebook::serialize(SequenceOutput& so){
 
     so.write("FC");
     so.space();

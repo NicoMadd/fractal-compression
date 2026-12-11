@@ -58,7 +58,7 @@ void PGMAPipeline::run() {
 
   if (!cleanCodebook && fs::exists(codebookPath)) {
     try {
-      Codebook on_disk_codebook;
+      Codebook&& on_disk_codebook = TextCodebook();
       on_disk_codebook.read(codebookPath);
       if (on_disk_codebook.getRangeSize() == gbc.range_size() && on_disk_codebook.getDomainSize() == gbc.domain_size()) {
         fractalMappings = new vector<FractalMapping>(on_disk_codebook.getMappings());
@@ -82,7 +82,7 @@ void PGMAPipeline::run() {
     if (cbp.has_parent_path()) {
       file_paths::ensureDirectoryExists(cbp.parent_path().string());
     }
-    Codebook codebook(gbc.range_size(), gbc.domain_size(), fractalMappings);
+    Codebook&& codebook = TextCodebook(gbc.range_size(), gbc.domain_size(), fractalMappings);
     codebook.save(codebookPath);
     codebook_seconds = codebook_sw.elapsed_seconds();
   }
