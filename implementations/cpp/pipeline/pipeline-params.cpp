@@ -51,12 +51,14 @@ bool parsePositiveInt(const char* label, const char* s, int& out) {
 void PipelineParams::printUsage(const char* programPath) {
     std::cerr << "Usage: " << programPath
               << " <image.pgm> <iterations> [<range size> [<domain size>]] [-r <range>] [-d "
-                 "<domain>] [-p <threads>] [-P <threads>] [-c] [--debug]\n";
+                 "<domain>] [-p <threads>] [-P <threads>] [-c] [--tc | --bc] [--debug]\n";
     std::cerr << "  Default range size is 4 if omitted. Domain defaults to 2× range if omitted.\n";
     std::cerr << "  -r / -d override positional range/domain when given.\n";
     std::cerr << "  -p: compression parallelism (positive integer); default = hardware concurrency or 1.\n";
     std::cerr << "  -P: decompression parallelism; default = same as -p.\n";
     std::cerr << "  -c: force codebook rebuild (ignore existing codebook for this range/domain).\n";
+    std::cerr << "  --bc requests binary codebooks (.bfc, default). --tc requests text (.fc). Choose at most one.\n";
+    std::cerr << "  --debug: enable debug logging.\n";
 }
 
 std::optional<PipelineParams> PipelineParams::parse(int argc, const char* argv[]) {
@@ -65,6 +67,8 @@ std::optional<PipelineParams> PipelineParams::parse(int argc, const char* argv[]
     int compressionParFlag = 0;
     int decompressionParFlag = 0;
     bool cleanCodebook = false;
+    bool sawTextCodebook = false;
+    bool sawBinaryCodebook = false;
     bool debug = false;
     std::vector<std::string> positionals;
 
@@ -109,6 +113,12 @@ std::optional<PipelineParams> PipelineParams::parse(int argc, const char* argv[]
                 return std::nullopt;
             }
             i += 2;
+        } else if (a == "--tc") {
+            sawTextCodebook = true;
+            i += 1;
+        } else if (a == "--bc") {
+            sawBinaryCodebook = true;
+            i += 1;
         } else if (a == "--debug") {
             debug = true;
             i += 1;
@@ -118,6 +128,11 @@ std::optional<PipelineParams> PipelineParams::parse(int argc, const char* argv[]
         }
     }
 
+    if (sawTextCodebook && sawBinaryCodebook) {
+        std::cerr << "Cannot specify both --tc and --bc.\n";
+        return std::nullopt;
+    }
+
     if (positionals.size() < 2) {
         printUsage(argv[0]);
         return std::nullopt;
@@ -125,6 +140,7 @@ std::optional<PipelineParams> PipelineParams::parse(int argc, const char* argv[]
 
     PipelineParams params;
     params.cleanCodebook = cleanCodebook;
+    params.codebookType = sawTextCodebook ? CodebookType::TEXT : CodebookType::BINARY;
     params.debug = debug;
     params.imagePath = positionals[0];
     if (!parseNonNegativeInt("Iterations", positionals[1].c_str(), params.iterations)) {

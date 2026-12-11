@@ -16,7 +16,7 @@
 #include "../utils/run_logging.hpp"
 #include "../utils/time.hpp"
 #include "../algorithms/concurrent/decompressor.hpp"
-#include "../fractal/mapping/codebook.hpp"
+#include "../fractal/codebook/codebook.hpp"
 #include "../executors/executors.hpp"
 #include "../fractal/mapping/fractal-mapping.hpp"
 #include "../utils/paths.hpp"
@@ -58,10 +58,10 @@ void PGMAPipeline::run() {
 
   if (!cleanCodebook && fs::exists(codebookPath)) {
     try {
-      Codebook on_disk;
-      on_disk.read(codebookPath);
-      if (on_disk.getRangeSize() == gbc.range_size() && on_disk.getDomainSize() == gbc.domain_size()) {
-        fractalMappings = new vector<FractalMapping>(on_disk.getMappings());
+      Codebook on_disk_codebook;
+      on_disk_codebook.read(codebookPath);
+      if (on_disk_codebook.getRangeSize() == gbc.range_size() && on_disk_codebook.getDomainSize() == gbc.domain_size()) {
+        fractalMappings = new vector<FractalMapping>(on_disk_codebook.getMappings());
         loaded_from_disk = true;
         run_logging::debug("Loaded codebook from " + codebookPath);
       }

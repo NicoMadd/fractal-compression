@@ -8,18 +8,12 @@
 
 #include "../../files/readers/sequence-reader.hpp"
 #include "../../utils/run_logging.hpp"
-#include "fractal-mapping.hpp"
+#include "../mapping/fractal-mapping.hpp"
 
 #include "../../files/writers/sequence-writer.hpp"
 #include "../../files/writers/sequence-output.hpp"
 
 using namespace std;
-
-namespace {
-
-constexpr int kTransformationTypeCount = 8;
-
-}  // namespace
 
 Codebook::Codebook() : rangeSize(0), domainSize(0), mappings() {}
 
@@ -37,6 +31,7 @@ void Codebook::save(string path) {
 }
 
 void Codebook::read(string path) {
+    // TODO Support Java's big-endian binary .bfc codebooks alongside text .fc files.
     ifstream fin(path);
     if (!fin) {
         throw runtime_error("could not open codebook for read: " + path);

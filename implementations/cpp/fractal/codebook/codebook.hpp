@@ -3,13 +3,15 @@
 #include <fstream>
 #include <string>
 #include <vector>
-#include "fractal-mapping.hpp"
+#include "../mapping/fractal-mapping.hpp"
 #include "../../files/writers/sequence-output.hpp"
 #include "../../files/readers/sequence-reader.hpp"
 
 using namespace std;
 
 class Codebook {
+
+    static constexpr int kTransformationTypeCount = 8;
 
     public:
         Codebook();
@@ -27,6 +29,19 @@ class Codebook {
         int domainSize;
         vector<FractalMapping> mappings;
 
-        void serialize(SequenceOutput& out);
-        void deserialize(SequenceReader& in);
+        virtual void serialize(SequenceOutput& out) = 0;
+        virtual void deserialize(SequenceReader& in) = 0;
+};
+
+
+class TextCodebook : public Codebook {
+    public:
+        TextCodebook();
+        TextCodebook(int rangeSize, int domainSize, vector<FractalMapping>* mappings);
+};
+
+class BinaryCodebook : public Codebook {
+    public:
+        BinaryCodebook();
+        BinaryCodebook(int rangeSize, int domainSize, vector<FractalMapping>* mappings);
 };

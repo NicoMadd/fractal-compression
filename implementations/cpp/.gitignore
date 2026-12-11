@@ -1,2 +1,5 @@
 *.exe
 main
+/compile_commands.json
+/.compile_commands-*.tmp
+/.cache/clangd/

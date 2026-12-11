@@ -2,6 +2,7 @@
 
 #include <string>
 #include <optional>
+#include "../fractal/codebook/type.hpp"
 
 
 class PipelineParams {
@@ -16,6 +17,7 @@ class PipelineParams {
     int decompressionParallelism = 1;
     /** When true, always re-run compression and overwrite the on-disk codebook (Java `-c`). */
     bool cleanCodebook = false;
+    CodebookType codebookType = CodebookType::BINARY;
     bool debug = false;
 
     /** Same rules as Java `PipelineParams.parse`: argv[0] is program name. */
