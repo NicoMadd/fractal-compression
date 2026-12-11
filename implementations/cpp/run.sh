@@ -5,7 +5,7 @@ set -eo pipefail
 cd "$(dirname "$0")"
 
 # Set FORCE_COMPILE=1, or pass --fc, to always recompile. Otherwise skip g++
-# when main.exe exists and is newer than all .cpp sources.
+# when main exists and is newer than the compiled sources.
 FORCE_COMPILE="${FORCE_COMPILE:-0}"
 
 # Set flags used by both Mac and Linux
@@ -22,10 +22,12 @@ fi
 
 pass_args=()
 force_compile_arg=0
+build_only=0
 for arg in "$@"; do
   case "$arg" in
     --fc) force_compile_arg=1 ;;
     --release) release_arg=1 ;;
+    --build-only) build_only=1 ;;
     *) pass_args+=("$arg") ;;
   esac
 done
@@ -49,14 +51,23 @@ should_compile=0
 case "${FORCE_COMPILE}" in
   1|true|yes|on) should_compile=1 ;;
 esac
-[[ "$force_compile_arg" -eq 1 ]] && should_compile=1
+[[ "$force_compile_arg" -eq 1 || "$build_only" -eq 1 ]] && should_compile=1
 
 # Miniz (C) for DEFLATE .zip baselines, same as Java {@code ZipOutputStream} / level 9
 miniz_c=(third_party/miniz.c third_party/miniz_tdef.c third_party/miniz_tinfl.c third_party/miniz_zip.c)
+# Third-party C uses C11 and keeps its warnings non-fatal.
+miniz_flags=(-O3 -std=c11 -I"$PWD/third_party")
+cpp_flags=("${COMMON_FLAGS[@]}" "${PLATFORM_FLAGS[@]}")
 miniz_o=()
 for c in "${miniz_c[@]}"; do
   miniz_o+=("${c%.c}.o")
 done
+
+# Generate compile_commands.json for clangd before compiling so it gets the build flags even if compilation fails.
+if [[ "$build_only" -eq 1 ]]; then
+  python3 compilation_utils/generate_compile_commands.py \
+    "${miniz_flags[@]}" -- "${cpp_flags[@]}" -- "${miniz_c[@]}" -- "${sources[@]}"
+fi
 
 if [[ "$should_compile" -eq 0 && -f main ]]; then
   for f in "${sources[@]}"; do
@@ -79,14 +90,17 @@ fi
 if [[ "$should_compile" -eq 1 ]]; then
   for c in "${miniz_c[@]}"; do
     o="${c%.c}.o"
-    # Third-party C; -Werror would fail on all warnings in miniz
-    gcc -O3 -std=c11 -c -I"$(pwd)/third_party" -o "$o" "$c"
+    gcc "${miniz_flags[@]}" -c -o "$o" "$c"
   done
   # stb_image_write.h uses sprintf in HDR path (not used for our PNGs); third-party
-  g++ "${COMMON_FLAGS[@]}" "${PLATFORM_FLAGS[@]}" -o main "${sources[@]}" "${miniz_o[@]}"
+  g++ "${cpp_flags[@]}" -o main "${sources[@]}" "${miniz_o[@]}"
   echo "Compiled executable: ./main"
 else
   echo "Skipping compile (main executable up to date). Set FORCE_COMPILE=1 or use --fc to rebuild."
+fi
+
+if [[ "$build_only" -eq 1 ]]; then
+  exit 0
 fi
 
 run_debug=0
