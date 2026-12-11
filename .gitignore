@@ -2,6 +2,7 @@
 .DS_Store
 .vscode
 /processes/
+/specs/
 # Dated copies of registry.jsonl from implementations/java/benchmarks/run_matrix.sh
 benchmarks/snapshots/
 # C object files from implementations/cpp/run.sh (miniz)
