@@ -3,6 +3,7 @@
 #include "../algorithms/gray-block-compression.hpp"
 #include "../fractal/mapping/fractal-mapping.hpp"
 #include "../image/metadata.hpp"
+#include "../pipeline/pipeline-params.hpp"
 #include <string>
 #include <vector>
 
@@ -16,19 +17,12 @@ struct DecompressResult {
 
 class PGMAPipeline {
   public:
-    PGMAPipeline(PGMAImageMetadata& metadata, GrayBlockCompression& gbc, string runDir,
-                 int decompressionIterations, int decompressionParallelism, bool cleanCodebook,
-                 string originalImagePath);
+    PGMAPipeline(PGMAImageMetadata& metadata, GrayBlockCompression& gbc, PipelineParams& params);
     void run();
   private:
     PGMAImageMetadata metadata;
     GrayBlockCompression gbc;
-    string runDir;
-    int decompressionIterations;
-    int decompressionParallelism;
-    bool cleanCodebook;
-    /** Path to the input reference PGM; used to re-read pixels for MSE/MAE like Java `recordIterationErrorMetrics`. */
-    string originalImagePath;
+    PipelineParams params;
 
     vector<FractalMapping>* compress();
     DecompressResult decompress(vector<FractalMapping>* fractalMappings);

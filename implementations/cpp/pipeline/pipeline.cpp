@@ -37,31 +37,26 @@ namespace {
   }
 }
 
-PGMAPipeline::PGMAPipeline(PGMAImageMetadata& metadata, GrayBlockCompression& gbc, string runDir,
-                           int decompressionIterations, int decompressionParallelism, bool cleanCodebook,
-                           string originalImagePath)
-    : metadata(metadata), gbc(gbc), runDir(std::move(runDir)),
-      decompressionIterations(decompressionIterations),
-      decompressionParallelism(decompressionParallelism), cleanCodebook(cleanCodebook),
-      originalImagePath(std::move(originalImagePath)) {
+PGMAPipeline::PGMAPipeline(PGMAImageMetadata& metadata, GrayBlockCompression& gbc, PipelineParams& params)
+    : metadata(metadata), gbc(gbc), params(params) {
 }
 
 void PGMAPipeline::run() {
   namespace fs = std::filesystem;
-  file_paths::copyOriginalToRunDir(this->originalImagePath, this->runDir);
+  file_paths::copyOriginalToRunDir(this->params.imagePath, this->params.runDir);
   const std::string codebookPath =
-      file_paths::codebookPathForGeometry(runDir, gbc.range_size(), gbc.domain_size());
+      file_paths::codebookPathForGeometry(params.runDir, gbc.range_size(), gbc.domain_size());
 
   time_util::Stopwatch compression_sw;
   vector<FractalMapping>* fractalMappings = nullptr;
   bool loaded_from_disk = false;
 
-  if (!cleanCodebook && fs::exists(codebookPath)) {
+  if (!params.cleanCodebook && fs::exists(codebookPath)) {
     try {
-      Codebook&& on_disk_codebook = TextCodebook();
-      on_disk_codebook.read(codebookPath);
-      if (on_disk_codebook.getRangeSize() == gbc.range_size() && on_disk_codebook.getDomainSize() == gbc.domain_size()) {
-        fractalMappings = new vector<FractalMapping>(on_disk_codebook.getMappings());
+      auto on_disk_codebook = Codebook::init(this->params.codebookType);
+      on_disk_codebook->read(codebookPath);
+      if (on_disk_codebook->getRangeSize() == gbc.range_size() && on_disk_codebook->getDomainSize() == gbc.domain_size()) {
+        fractalMappings = new vector<FractalMapping>(on_disk_codebook->getMappings());
         loaded_from_disk = true;
         run_logging::debug("Loaded codebook from " + codebookPath);
       }
@@ -101,7 +96,7 @@ void PGMAPipeline::run() {
 
   const DecompressResult dr = this->decompress(fractalMappings);
   compression_baselines::printRunBaselinesAndCompressionRatios(
-      this->runDir, codebookPath, this->originalImagePath, this->decompressionIterations, dr.mse, dr.mae, dr.psnr);
+      this->params.runDir, codebookPath, this->params.imagePath, this->params.iterations, dr.mse, dr.mae, dr.psnr);
 }
 
 vector<FractalMapping>* PGMAPipeline::compress() {
@@ -113,7 +108,7 @@ DecompressResult PGMAPipeline::decompress(vector<FractalMapping>* fractalMapping
     run_logging::debug(
         "Decompression start: image " + to_string(metadata.width) + "x" +
         to_string(metadata.height) + ", " + to_string(fractalMappings->size()) +
-        " mappings, " + to_string(decompressionIterations) + " iterations");
+        " mappings, " + to_string(params.iterations) + " iterations");
 
     time_util::Stopwatch decompress_sw;
 
@@ -126,11 +121,11 @@ DecompressResult PGMAPipeline::decompress(vector<FractalMapping>* fractalMapping
     fill(img, []{return randomGrayPixel();});
     fill(next, []{return randomGrayPixel();});
 
-    run_logging::debug("Iterating over " + to_string(decompressionIterations) + " iterations");
+    run_logging::debug("Iterating over " + to_string(params.iterations) + " iterations");
     run_logging::debug("Decompression: initialized noise buffers");
 
-    file_paths::cleanAndCreateIterationsDir(runDir);
-    const string iterations_dir = runDir + "/iterations";
+    file_paths::cleanAndCreateIterationsDir(params.runDir);
+    const string iterations_dir = params.runDir + "/iterations";
     const string benchmark_csv = iterations_dir + "/benchmark.csv";
     ofstream csv(benchmark_csv, ios::out | ios::trunc);
     if (!csv.is_open()) {
@@ -144,16 +139,16 @@ DecompressResult PGMAPipeline::decompress(vector<FractalMapping>* fractalMapping
 
     Decompressor decompressor(gbc.domain_size(), gbc.range_size(), gbc.get_reduction_strategy());
 
-    for (int iter = 0; iter <= decompressionIterations; iter++) {
+    for (int iter = 0; iter <= params.iterations; iter++) {
       run_logging::debug("Iteration " + to_string(iter));
       const auto iteration_start = chrono::steady_clock::now();
 
-      if (decompressionParallelism <= 1) {
+      if (params.decompressionParallelism <= 1) {
         for (size_t mi = 0; mi < fractalMappings->size(); mi++) {
           decompressor.apply(fractalMappings->at(mi), img, next);
         }
       } else {
-        Executor ex(decompressionParallelism);
+        Executor ex(params.decompressionParallelism);
         for (size_t mi = 0; mi < fractalMappings->size(); mi++) {
           FractalMapping m = fractalMappings->at(mi);
           ex.submit([&decompressor, m, &img, &next]() { decompressor.apply(m, img, next); });
@@ -175,7 +170,7 @@ DecompressResult PGMAPipeline::decompress(vector<FractalMapping>* fractalMapping
       run_logging::debug("Decompression wrote intermediate " + iterFrameBase + ".pgm");
 
       const ImageErrorMetrics err = computeErrorMetricsFromPgmPaths(
-          this->originalImagePath, iterFrameBase + ".pgm");
+          this->params.imagePath, iterFrameBase + ".pgm");
       out.mse = err.mse;
       out.mae = err.mae;
       out.psnr = psnrFromMse(err.mse);
@@ -194,7 +189,7 @@ DecompressResult PGMAPipeline::decompress(vector<FractalMapping>* fractalMapping
       swap(img, next);
     }
 
-    const std::string finalBase = runDir + "/final";
+    const std::string finalBase = params.runDir + "/final";
     pgma::save(img, finalBase);
     run_logging::debug("Decompression wrote " + finalBase + ".pgm");
 
@@ -203,9 +198,9 @@ DecompressResult PGMAPipeline::decompress(vector<FractalMapping>* fractalMapping
     std::cout << std::fixed << std::setprecision(2);
     std::cout << "--- Decompression ---\n";
     std::cout << "Time: " << fmtMs(decompress_seconds) << " ms\n";
-    std::cout << "Iterations: " << decompressionIterations << '\n';
+    std::cout << "Iterations: " << params.iterations << '\n';
     std::cout << "Range mappings: " << fractalMappings->size() << '\n';
     std::cout << "Iteration metrics: " << benchmark_csv << '\n';
-    std::cout << "Output: " << runDir + "/final.pgm" << '\n';
+    std::cout << "Output: " << params.runDir + "/final.pgm" << '\n';
     return out;
 }

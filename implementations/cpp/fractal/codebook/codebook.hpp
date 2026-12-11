@@ -1,11 +1,13 @@
 #pragma once
 
 #include <fstream>
+#include <memory>
 #include <string>
 #include <vector>
 #include "../mapping/fractal-mapping.hpp"
 #include "../../files/writers/sequence-output.hpp"
 #include "../../files/readers/sequence-reader.hpp"
+#include "type.hpp"
 
 using namespace std;
 
@@ -15,6 +17,9 @@ class Codebook {
     public:
         Codebook();
         Codebook(int rangeSize, int domainSize, vector<FractalMapping>* mappings);
+        virtual ~Codebook() = default;
+
+        static std::unique_ptr<Codebook> init(CodebookType type);
 
         int getRangeSize() const { return rangeSize; }
         int getDomainSize() const { return domainSize; }

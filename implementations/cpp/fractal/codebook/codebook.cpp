@@ -20,6 +20,16 @@ Codebook::Codebook() : rangeSize(0), domainSize(0), mappings() {}
 Codebook::Codebook(int rangeSize, int domainSize, vector<FractalMapping>* mappings)
     : rangeSize(rangeSize), domainSize(domainSize), mappings(*mappings) {}
 
+std::unique_ptr<Codebook> Codebook::init(CodebookType type) {
+    switch (type) {
+        case CodebookType::TEXT:
+            return std::make_unique<TextCodebook>();
+        case CodebookType::BINARY:
+        default:
+            return std::make_unique<BinaryCodebook>();
+    }
+    throw std::runtime_error("invalid codebook type");
+}
 
 void Codebook::save(string path) {
     SequenceWriter writer(path);

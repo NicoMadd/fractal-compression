@@ -34,9 +34,7 @@ int main(int argc, const char* argv[]) {
         GrayBlockCompression gbc = GrayBlockCompression(params.rangeSize, params.domainSize,
                                                           params.compressionParallelism, new MeanReductionStrategy());
 
-        PGMAPipeline pipeline = PGMAPipeline(metadata, gbc, runDir, params.iterations,
-                                            params.decompressionParallelism, params.cleanCodebook,
-                                            params.imagePath);
+        PGMAPipeline pipeline = PGMAPipeline(metadata, gbc, params);
         pipeline.run();
     } catch (const exception& e) {
         run_logging::error(e.what());

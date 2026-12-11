@@ -7,6 +7,7 @@
 
 class PipelineParams {
   public:
+    std::string runDir;
     std::string imagePath;
     int iterations = 0;
     int rangeSize = 4;
